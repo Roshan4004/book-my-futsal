@@ -59,6 +59,7 @@ class User(AbstractUser):
 class Device(models.Model):
     """
     Track user devices for multi-device support and notifications.
+    Device fingerprinting: MD5 hash of browser|OS|device_type for device recognition.
     """
     
     DEVICE_TYPE_CHOICES = [
@@ -72,16 +73,20 @@ class Device(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='devices')
     device_name = models.CharField(max_length=100, null=True, blank=True)
     device_type = models.CharField(max_length=20, choices=DEVICE_TYPE_CHOICES)
+    device_fingerprint = models.CharField(max_length=32, unique=True, help_text="MD5 hash of browser|OS|device_type")
+    user_agent = models.TextField(blank=True, null=True)
     fcm_token = models.CharField(max_length=255, blank=True, null=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_trusted = models.BooleanField(default=False)
-    last_synced = models.DateTimeField(auto_now=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
         db_table = 'devices'
         indexes = [
             models.Index(fields=['user', 'is_active']),
+            models.Index(fields=['device_fingerprint']),
         ]
     
     def __str__(self):
@@ -126,56 +131,53 @@ class VerificationCode(models.Model):
         return self.used_at is not None
 
 
-class LoginSession(models.Model):
+class Session(models.Model):
     """
-    Track active login sessions per device.
+    Track active login sessions with refresh token management.
+    Each session is tied to a device and tracks JWT refresh token lifecycle.
     """
     
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('expired', 'Expired'),
+        ('revoked', 'Revoked'),
+    ]
+    
+    REVOKE_REASON_CHOICES = [
+        ('user_logout', 'User Logout'),
+        ('user_logout_all', 'User Logout All'),
+        ('token_expired', 'Token Expired'),
+        ('admin_revoke', 'Admin Revoke'),
+        ('security_issue', 'Security Issue'),
+    ]
+    
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='login_sessions')
-    device_info = models.CharField(max_length=255)
-    ip_address = models.GenericIPAddressField()
-    last_active = models.DateTimeField(auto_now=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sessions')
+    device = models.ForeignKey(Device, on_delete=models.SET_NULL, null=True, blank=True, related_name='sessions')
+    refresh_token_hash = models.CharField(max_length=255, unique=True, help_text="SHA256 hash of refresh token")
+    refresh_token_expires_at = models.DateTimeField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    revoke_reason = models.CharField(max_length=30, choices=REVOKE_REASON_CHOICES, null=True, blank=True)
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+    last_activity = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
-        db_table = 'login_sessions'
+        db_table = 'sessions'
         indexes = [
-            models.Index(fields=['user', 'last_active']),
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['refresh_token_hash']),
+            models.Index(fields=['device', 'status']),
         ]
     
     def __str__(self):
-        return f"{self.user.email} - {self.device_info}"
-
-
-class JWTToken(models.Model):
-    """
-    Manage JWT tokens with revocation support.
-    """
+        return f"{self.user.email} - Session ({self.status})"
     
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='jwt_tokens')
-    token_hash = models.CharField(max_length=255, unique=True)
-    expires_at = models.DateTimeField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    revoked_at = models.DateTimeField(null=True, blank=True)
-    
-    class Meta:
-        db_table = 'jwt_tokens'
-        indexes = [
-            models.Index(fields=['user', 'revoked_at']),
-            models.Index(fields=['token_hash']),
-        ]
-    
-    def __str__(self):
-        return f"{self.user.email} - JWT"
-    
-    def is_revoked(self):
-        return self.revoked_at is not None
+    def is_active(self):
+        return self.status == 'active' and self.refresh_token_expires_at > timezone.now()
     
     def is_expired(self):
-        return timezone.now() > self.expires_at
-
+        return self.status == 'expired' or self.refresh_token_expires_at <= timezone.now()
 
 class OAuthAccount(models.Model):
     """
