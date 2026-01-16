@@ -37,6 +37,8 @@ class User(AbstractUser):
     # Override ManyToMany fields to avoid reverse accessor clashes
     groups = models.ManyToManyField(Group, blank=True, related_name='accounts_user_groups')
     user_permissions = models.ManyToManyField(Permission, blank=True, related_name='accounts_user_permissions')
+    onboarding_complete = models.BooleanField(default=False, help_text="When oauth is used, user might not have uploaded everything we need like avatar. So, use this field..")
+    onboarding_complete_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         db_table = 'users'
@@ -71,16 +73,21 @@ class Device(models.Model):
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='devices')
-    device_name = models.CharField(max_length=100, null=True, blank=True)
+    device_name = models.CharField(max_length=100, null=True, blank=True, help_text="Actual name of the device that user might want to put.. Not related to the technical name of exact device")
     device_type = models.CharField(max_length=20, choices=DEVICE_TYPE_CHOICES)
-    device_fingerprint = models.CharField(max_length=32, unique=True, help_text="MD5 hash of browser|OS|device_type")
+    device_browser= models.CharField(max_length=100, null=True, blank=True)
+    device_os = models.CharField(max_length=100, null=True, blank=True)
+    device_fingerprint = models.CharField(max_length=32, unique=False, help_text="MD5 hash of browser|OS|device_type")
     user_agent = models.TextField(blank=True, null=True)
     fcm_token = models.CharField(max_length=255, blank=True, null=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_trusted = models.BooleanField(default=False)
+    trusted_at = models.DateTimeField(auto_now_add=False, null=True, blank=True)
     last_seen_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    is_deleted = models.BooleanField(default=False)
+    
     
     class Meta:
         db_table = 'devices'
@@ -158,6 +165,7 @@ class Session(models.Model):
     refresh_token_expires_at = models.DateTimeField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     revoke_reason = models.CharField(max_length=30, choices=REVOKE_REASON_CHOICES, null=True, blank=True)
+    location = models.JSONField(null=True, blank=True, help_text="Location data: city, country, latitude, longitude, etc.")
     status_changed_at = models.DateTimeField(null=True, blank=True)
     last_activity = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)

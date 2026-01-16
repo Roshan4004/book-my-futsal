@@ -1,3 +1,74 @@
-from django.shortcuts import render
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
+from drf_spectacular.utils import extend_schema
 
-# Create your views here.
+from .serializers import LoginSerializer
+
+
+class AuthViewSet(viewsets.ViewSet):
+    """
+    Authentication endpoints.
+    
+    Endpoints:
+    - POST /accounts/auth/login/ - Login with email and password
+    """
+    
+    permission_classes = [AllowAny]
+    
+    @extend_schema(
+        request=LoginSerializer,
+        description="Login with email and password. Returns JWT access token, refresh token, and session ID.",
+        tags=['auth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny])
+    def login(self, request):
+        """Login with email and password, returns JWT tokens and session."""
+        
+        serializer = LoginSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Login failed',
+                    'data': {
+                        'errors': serializer.errors
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = serializer.save()
+        user = result['user']
+        session = result['session']
+        access_token = result['access_token']
+        refresh_token = result['refresh_token']
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Login successful',
+                'data': {
+                    'user': {
+                        'id': str(user.id),
+                        'email': user.email,
+                        'full_name': user.full_name,
+                        'phone_number': user.phone_number,
+                        'role': user.role,
+                        'is_email_verified': user.is_email_verified,
+                        'profile_photo_url': user.profile_photo_url,
+                        'created_at': user.created_at.isoformat(),
+                    },
+                    'tokens': {
+                        'access': access_token,
+                        'refresh': refresh_token,
+                        'expires_in': 300,  # 5 minutes in seconds
+                        'token_type': 'Bearer'
+                    },
+                    'session_id': str(session.id)
+                }
+            },
+            status=status.HTTP_200_OK
+        )
