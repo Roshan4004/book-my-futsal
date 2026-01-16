@@ -24,12 +24,26 @@ paths:
               $ref: '#/components/schemas/Login'
         required: true
       security:
-      - jwtAuth: []
-      - bearerAuth: []
+      - CustomAuthentication: []
       - {}
       responses:
         '200':
           description: No response body
+  /accounts/auth/me/:
+    get:
+      operationId: accounts_auth_me_retrieve
+      description: Get current authenticated user profile with onboarding status.
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
   /api/schema/:
     get:
       operationId: api_schema_retrieve
@@ -153,8 +167,7 @@ paths:
       tags:
       - api
       security:
-      - jwtAuth: []
-      - bearerAuth: []
+      - CustomAuthentication: []
       - {}
       responses:
         '200':
@@ -178,6 +191,16 @@ paths:
           description: ''
 components:
   schemas:
+    AuthProviderEnum:
+      enum:
+      - local
+      - google
+      - facebook
+      type: string
+      description: |-
+        * `local` - Local
+        * `google` - Google
+        * `facebook` - Facebook
     Login:
       type: object
       description: |-
@@ -206,7 +229,74 @@ components:
       required:
       - email
       - password
+    Me:
+      type: object
+      description: Serializer for current user profile data.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone_number:
+          type: string
+          readOnly: true
+          nullable: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        profile_photo_url:
+          type: string
+          format: uri
+          readOnly: true
+          nullable: true
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        auth_provider:
+          allOf:
+          - $ref: '#/components/schemas/AuthProviderEnum'
+          readOnly: true
+        is_onboarding_required:
+          type: string
+          readOnly: true
+          description: True if user needs to complete profile setup
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - auth_provider
+      - created_at
+      - email
+      - full_name
+      - id
+      - is_email_verified
+      - is_onboarding_required
+      - phone_number
+      - profile_photo_url
+      - role
+    RoleEnum:
+      enum:
+      - user
+      - owner
+      type: string
+      description: |-
+        * `user` - Customer (Player)
+        * `owner` - Futsal Owner
   securitySchemes:
+    CustomAuthentication:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Token-based authentication with required prefix 'Token'
     jwtAuth:
       type: http
       scheme: bearer

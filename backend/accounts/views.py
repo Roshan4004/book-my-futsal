@@ -1,10 +1,15 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from drf_spectacular.utils import extend_schema
 
-from .serializers import LoginSerializer
+from .serializers import (
+    LoginSerializer,
+    MeSerializer,
+    LoginResponseSerializer,
+    MeResponseSerializer,
+)
 
 
 class AuthViewSet(viewsets.ViewSet):
@@ -16,13 +21,15 @@ class AuthViewSet(viewsets.ViewSet):
     """
     
     permission_classes = [AllowAny]
+    serializer_class = MeSerializer
     
     @extend_schema(
         request=LoginSerializer,
+        responses=LoginResponseSerializer,
         description="Login with email and password. Returns JWT access token, refresh token, and session ID.",
         tags=['auth']
     )
-    @action(detail=False, methods=['post'], permission_classes=[AllowAny])
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
     def login(self, request):
         """Login with email and password, returns JWT tokens and session."""
         
@@ -69,6 +76,44 @@ class AuthViewSet(viewsets.ViewSet):
                     },
                     'session_id': str(session.id)
                 }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        responses=MeResponseSerializer,
+        description="Get current authenticated user profile with onboarding status.",
+        tags=['auth'],
+    )
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def me(self, request):
+        """Get current user profile. Requires valid JWT token."""
+        
+        # Check if middleware found validation error
+        if hasattr(request, 'session_validation_error') and request.session_validation_error:
+            return Response(
+                request.session_validation_error,
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        # Ensure user is authenticated
+        if not request.user or not request.user.is_authenticated:
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Unauthorized',
+                    'data': {'error_reason': 'not_authenticated'}
+                },
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        serializer = MeSerializer(request.user)
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'User profile retrieved',
+                'data': serializer.data
             },
             status=status.HTTP_200_OK
         )

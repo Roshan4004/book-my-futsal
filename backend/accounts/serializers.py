@@ -5,11 +5,31 @@ import threading
 from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.types import OpenApiTypes
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User, Device, Session
 from .utils import parse_device_from_user_agent, extract_client_ip
 from core.settings import DEBUG
+
+
+class MeSerializer(serializers.ModelSerializer):
+    """Serializer for current user profile data."""
+    is_onboarding_required = serializers.SerializerMethodField(help_text="True if user needs to complete profile setup")
+    
+    class Meta:
+        model = User
+        fields = [
+            'id', 'email', 'full_name', 'phone_number', 'role', 
+            'profile_photo_url', 'is_email_verified', 'auth_provider',
+            'is_onboarding_required', 'created_at'
+        ]
+        read_only_fields = fields
+    
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_is_onboarding_required(self, obj) -> bool:
+        return bool(obj.is_onboarding_required())
 
 
 class LoginSerializer(serializers.Serializer):
@@ -190,3 +210,28 @@ class LoginSerializer(serializers.Serializer):
             # Update session with fetched location
             session.location = location
             session.save(update_fields=['location'])
+
+
+class TokensSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    expires_in = serializers.IntegerField()
+    token_type = serializers.CharField()
+
+
+class LoginDataSerializer(serializers.Serializer):
+    user = MeSerializer()
+    tokens = TokensSerializer()
+    session_id = serializers.CharField()
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = LoginDataSerializer()
+
+
+class MeResponseSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = MeSerializer()

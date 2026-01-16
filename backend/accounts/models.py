@@ -56,6 +56,10 @@ class User(AbstractUser):
     
     def is_customer(self):
         return self.role == 'user'
+    
+    def is_onboarding_required(self):
+        """Check if user needs to complete onboarding (profile setup)."""
+        return not self.onboarding_complete
 
 
 class Device(models.Model):
