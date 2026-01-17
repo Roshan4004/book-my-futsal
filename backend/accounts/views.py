@@ -9,6 +9,9 @@ from .serializers import (
     MeSerializer,
     LoginResponseSerializer,
     MeResponseSerializer,
+    RefreshRequestSerializer,
+    RefreshSerializer,
+    RefreshResponseSerializer,
 )
 
 
@@ -76,6 +79,44 @@ class AuthViewSet(viewsets.ViewSet):
                     },
                     'session_id': str(session.id)
                 }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=RefreshRequestSerializer,
+        responses=RefreshResponseSerializer,
+        description="Rotate and re-issue JWT access/refresh tokens using a valid refresh token.",
+        tags=['auth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def refresh(self, request):
+        """Refresh tokens using a valid refresh token with rotation."""
+        
+        serializer = RefreshSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            # Extract first error message
+            errors = serializer.errors
+            error_msg = 'Invalid refresh token.'
+            if 'refresh' in errors:
+                error_msg = errors['refresh'][0] if isinstance(errors['refresh'], list) else errors['refresh']
+            
+            return Response(
+                {
+                    'success': False,
+                    'message': error_msg
+                },
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        result = serializer.save()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Token refreshed',
+                'data': result
             },
             status=status.HTTP_200_OK
         )

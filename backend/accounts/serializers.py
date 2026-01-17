@@ -235,3 +235,119 @@ class MeResponseSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField()
     data = MeSerializer()
+
+
+class RefreshRequestSerializer(serializers.Serializer):
+    """Request serializer for token refresh endpoint."""
+    refresh = serializers.CharField(
+        help_text="Plain refresh token issued during login. Used to validate session and rotate tokens.",
+        write_only=True
+    )
+
+
+class RefreshSerializer(serializers.Serializer):
+    """
+    Refresh token validation and rotation serializer.
+    Handles:
+    - Hash validation against stored session
+    - Session status checks (active, not expired)
+    - User active status check
+    - Refresh token rotation
+    - New JWT access token generation
+    """
+    refresh = serializers.CharField(
+        write_only=True,
+        help_text="Plain refresh token"
+    )
+
+    def validate_refresh(self, value):
+        """Validate refresh token exists and session is valid."""
+        from django.conf import settings
+        
+        # Hash the plain token
+        refresh_hash = hashlib.sha256(value.encode()).hexdigest()
+        
+        # Lookup session
+        try:
+            session = Session.objects.select_related('user').get(refresh_token_hash=refresh_hash)
+        except Session.DoesNotExist:
+            raise serializers.ValidationError(
+                'Invalid or expired refresh token. Please login again.'
+            )
+        
+        # Check if expired
+        if timezone.now() > session.refresh_token_expires_at:
+            session.status = 'expired'
+            session.revoke_reason = 'token_expired'
+            session.status_changed_at = timezone.now()
+            session.save(update_fields=['status', 'revoke_reason', 'status_changed_at'])
+            raise serializers.ValidationError(
+                'Session expired. Please login again.'
+            )
+        
+        # Check if active
+        if session.status != 'active':
+            raise serializers.ValidationError(
+                f'Session is {session.status}. Please login again.'
+            )
+        
+        # Check if user is active
+        if not session.user.is_active:
+            raise serializers.ValidationError(
+                'User account is inactive.'
+            )
+        
+        # Store session for create() to use
+        self.session = session
+        return value
+    
+    def create(self, validated_data):
+        """Rotate refresh token and generate new access token."""
+        from django.conf import settings
+        
+        session = self.session
+        user = session.user
+        
+        # Generate new plain refresh token
+        new_refresh_plain = secrets.token_urlsafe(32)
+        new_refresh_hash = hashlib.sha256(new_refresh_plain.encode()).hexdigest()
+        
+        # Rotate token in session
+        session.refresh_token_hash = new_refresh_hash
+        session.refresh_token_expires_at = timezone.now() + timedelta(days=7)
+        session.last_activity = timezone.now()
+        session.save(update_fields=['refresh_token_hash', 'refresh_token_expires_at', 'last_activity'])
+        
+        # Generate new access token with session_id
+        refresh_jwt = RefreshToken.for_user(user)
+        refresh_jwt['session_id'] = str(session.id)
+        access_token = str(refresh_jwt.access_token)
+        
+        # Get expires_in from settings
+        try:
+            expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            expires_in = 300  # fallback: 5 minutes
+        
+        return {
+            'tokens': {
+                'access': access_token,
+                'refresh': new_refresh_plain,
+                'expires_in': expires_in,
+                'token_type': 'Bearer'
+            },
+            'session_id': str(session.id)
+        }
+
+
+class RefreshDataSerializer(serializers.Serializer):
+    """Response data for refresh endpoint."""
+    tokens = TokensSerializer()
+    session_id = serializers.CharField()
+
+
+class RefreshResponseSerializer(serializers.Serializer):
+    """Success response for refresh endpoint."""
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = RefreshDataSerializer()
