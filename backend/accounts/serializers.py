@@ -11,6 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User, Device, Session
 from .utils import parse_device_from_user_agent, extract_client_ip
+from .authentication import CustomAuthenticationFailed
 from core.settings import DEBUG
 
 
@@ -70,9 +71,11 @@ class LoginSerializer(serializers.Serializer):
         
         # Check if user is active
         if not user.is_active:
-            raise serializers.ValidationError({
-                'email': 'User account is inactive'
-            })
+            raise CustomAuthenticationFailed(
+                'User account is inactive.',
+                error_reason='user_inactive',
+                session_status=None
+            )
         
         attrs['user'] = user
         return attrs
@@ -271,8 +274,10 @@ class RefreshSerializer(serializers.Serializer):
         try:
             session = Session.objects.select_related('user').get(refresh_token_hash=refresh_hash)
         except Session.DoesNotExist:
-            raise serializers.ValidationError(
-                'Invalid or expired refresh token. Please login again.'
+            raise CustomAuthenticationFailed(
+                'Invalid or expired refresh token. Please login again.',
+                error_reason='refresh_token_invalid',
+                session_status='not_found'
             )
         
         # Check if expired
@@ -281,20 +286,26 @@ class RefreshSerializer(serializers.Serializer):
             session.revoke_reason = 'token_expired'
             session.status_changed_at = timezone.now()
             session.save(update_fields=['status', 'revoke_reason', 'status_changed_at'])
-            raise serializers.ValidationError(
-                'Session expired. Please login again.'
+            raise CustomAuthenticationFailed(
+                'Session expired. Please login again.',
+                error_reason='token_expired',
+                session_status='expired'
             )
         
         # Check if active
         if session.status != 'active':
-            raise serializers.ValidationError(
-                f'Session is {session.status}. Please login again.'
+            raise CustomAuthenticationFailed(
+                f'Session is {session.status}. Please login again.',
+                error_reason='session_inactive',
+                session_status=session.status
             )
         
         # Check if user is active
         if not session.user.is_active:
-            raise serializers.ValidationError(
-                'User account is inactive.'
+            raise CustomAuthenticationFailed(
+                'User account is inactive.',
+                error_reason='user_inactive',
+                session_status='active'
             )
         
         # Store session for create() to use
@@ -351,3 +362,102 @@ class RefreshResponseSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField()
     data = RefreshDataSerializer()
+
+
+class LogoutSerializer(serializers.Serializer):
+    """
+    Logout serializer that revokes the current session.
+    Auth layer has already validated the session, so just revoke it.
+    """
+
+    def create(self, validated_data):
+        """Mark session as revoked."""
+        request = self.context.get('request')
+        session_id = request.auth.get('session_id')
+        
+        session = Session.objects.get(id=session_id)
+        session.status = 'revoked'
+        session.revoke_reason = 'user_logout'
+        session.status_changed_at = timezone.now()
+        session.save(update_fields=['status', 'revoke_reason', 'status_changed_at'])
+        
+        return {
+            'session_id': str(session.id)
+        }
+
+
+class LogoutRequestSerializer(serializers.Serializer):
+    """Request serializer for logout endpoint (no body parameters required)."""
+    pass
+
+
+class LogoutAllRequestSerializer(serializers.Serializer):
+    """Request serializer for logout-all endpoint."""
+    logout_current = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text="If true, revoke current session and require login. If false, keep current session active."
+    )
+
+
+class LogoutAllSerializer(serializers.Serializer):
+    """
+    Logout all sessions serializer that revokes all user sessions.
+    Optionally keeps the current session active.
+    Uses bulk_update for performance.
+    """
+    logout_current = serializers.BooleanField(required=False, default=True)
+
+    def create(self, validated_data):
+        """Revoke all sessions of the user."""
+        request = self.context.get('request')
+        user = request.user
+        logout_current = validated_data.get('logout_current', True)
+        
+        current_session_id = request.auth.get('session_id')
+        
+        # Get all active sessions for this user
+        now = timezone.now()
+        # Build base queryset and capture IDs BEFORE update so filter isn't affected
+        sessions = Session.objects.filter(user=user, status='active')
+        if not logout_current:
+            sessions = sessions.exclude(id=current_session_id)
+
+        revoked_session_ids = list(map(str, sessions.values_list('id', flat=True)))
+
+        # Perform single SQL bulk update
+        sessions.update(
+            status='revoked',
+            revoke_reason='user_logout_all',
+            status_changed_at=now
+        )
+        
+        return {
+            'revoked_sessions': revoked_session_ids,
+            'requires_login': logout_current
+        }
+
+
+class LogoutAllDataSerializer(serializers.Serializer):
+    """Response data for logout-all endpoint."""
+    revoked_sessions = serializers.ListField(child=serializers.CharField())
+    requires_login = serializers.BooleanField()
+
+
+class LogoutAllResponseSerializer(serializers.Serializer):
+    """Success response for logout-all endpoint."""
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = LogoutAllDataSerializer()
+
+
+class LogoutDataSerializer(serializers.Serializer):
+    """Response data for logout endpoint."""
+    session_id = serializers.CharField()
+
+
+class LogoutResponseSerializer(serializers.Serializer):
+    """Success response for logout endpoint."""
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = LogoutDataSerializer()

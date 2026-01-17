@@ -12,6 +12,12 @@ from .serializers import (
     RefreshRequestSerializer,
     RefreshSerializer,
     RefreshResponseSerializer,
+    LogoutSerializer,
+    LogoutRequestSerializer,
+    LogoutResponseSerializer,
+    LogoutAllRequestSerializer,
+    LogoutAllSerializer,
+    LogoutAllResponseSerializer,
 )
 
 
@@ -130,13 +136,6 @@ class AuthViewSet(viewsets.ViewSet):
     def me(self, request):
         """Get current user profile. Requires valid JWT token."""
         
-        # Check if middleware found validation error
-        if hasattr(request, 'session_validation_error') and request.session_validation_error:
-            return Response(
-                request.session_validation_error,
-                status=status.HTTP_401_UNAUTHORIZED
-            )
-        
         # Ensure user is authenticated
         if not request.user or not request.user.is_authenticated:
             return Response(
@@ -155,6 +154,86 @@ class AuthViewSet(viewsets.ViewSet):
                 'success': True,
                 'message': 'User profile retrieved',
                 'data': serializer.data
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=LogoutRequestSerializer,
+        responses=LogoutResponseSerializer,
+        description="Logout and revoke the current session. Requires valid JWT access token.",
+        tags=['auth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def logout(self, request):
+        """Logout by revoking the current session."""
+        
+        serializer = LogoutSerializer(data={}, context={'request': request})
+        
+        if not serializer.is_valid():
+            # Extract first error message
+            errors = serializer.errors
+            error_msg = 'Logout failed.'
+            for field, msgs in errors.items():
+                if isinstance(msgs, list) and msgs:
+                    error_msg = msgs[0]
+                    break
+            
+            return Response(
+                {
+                    'success': False,
+                    'message': error_msg
+                },
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        result = serializer.save()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Logged out successfully',
+                'data': result
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=LogoutAllRequestSerializer,
+        responses=LogoutAllResponseSerializer,
+        description="Logout from all devices/sessions. Optionally keep current session active.",
+        tags=['auth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def logout_all(self, request):
+        """Logout from all sessions. Optionally keep current session active."""
+        
+        serializer = LogoutAllSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            # Extract first error message
+            errors = serializer.errors
+            error_msg = 'Logout all failed.'
+            for field, msgs in errors.items():
+                if isinstance(msgs, list) and msgs:
+                    error_msg = msgs[0]
+                    break
+            
+            return Response(
+                {
+                    'success': False,
+                    'message': error_msg
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = serializer.save()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Logged out from all sessions',
+                'data': result
             },
             status=status.HTTP_200_OK
         )

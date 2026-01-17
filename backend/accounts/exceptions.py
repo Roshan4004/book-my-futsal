@@ -8,12 +8,24 @@ def custom_exception_handler(exc, context):
     """
     Custom exception handler to standardize all error responses.
     
-    Returns a simple format:
-    {
-        "success": false,
-        "message": "..."
-    }
+    For CustomAuthenticationFailed: returns full structure with error_reason and session_status
+    For other errors: returns simple {success: false, message: "..."}
     """
+    from accounts.authentication import CustomAuthenticationFailed
+    
+    # Handle CustomAuthenticationFailed with full error structure
+    if isinstance(exc, CustomAuthenticationFailed):
+        return Response(
+            {
+                'success': False,
+                'message': exc.message,
+                'data': {
+                    'error_reason': exc.error_reason,
+                    'session_status': exc.session_status
+                }
+            },
+            status=status.HTTP_401_UNAUTHORIZED
+        )
     
     # Get the default DRF exception response
     response = drf_exception_handler(exc, context)
@@ -22,7 +34,7 @@ def custom_exception_handler(exc, context):
         # Extract message from exception
         message = str(response.data.get('detail', str(exc))) if hasattr(response, 'data') else str(exc)
         
-        # Simple standardized format
+        # Simple standardized format for other errors
         response.data = {
             'success': False,
             'message': message
