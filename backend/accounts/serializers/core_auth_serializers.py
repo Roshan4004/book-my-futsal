@@ -8,10 +8,13 @@ from rest_framework import serializers
 from drf_spectacular.utils import extend_schema_field
 from drf_spectacular.types import OpenApiTypes
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework import status
 
-from .models import User, Device, Session
-from .utils import parse_device_from_user_agent, extract_client_ip
-from .authentication import CustomAuthenticationFailed
+
+from ..models import User, Device, Session
+from ..utils import parse_device_from_user_agent, extract_client_ip
+from ..authentication import CustomAuthenticationFailed
+from ..exceptions import CustomDetailedError
 from core.settings import DEBUG
 
 
@@ -59,15 +62,19 @@ class LoginSerializer(serializers.Serializer):
         try:
             user = User.objects.get(email=email)
         except User.DoesNotExist:
-            raise serializers.ValidationError({
-                'email': 'Invalid email or password'
-            })
+            raise CustomAuthenticationFailed(
+                'Invalid email or password.',
+                error_reason='invalid_credentials',
+                session_status=None
+            )
         
         # Check password
         if not user.check_password(password):
-            raise serializers.ValidationError({
-                'password': 'Invalid email or password'
-            })
+            raise CustomAuthenticationFailed(
+                'Invalid email or password.',
+                error_reason='invalid_credentials',
+                session_status=None
+            )
         
         # Check if user is active
         if not user.is_active:
@@ -407,6 +414,27 @@ class LogoutAllSerializer(serializers.Serializer):
     Uses bulk_update for performance.
     """
     logout_current = serializers.BooleanField(required=False, default=True)
+
+
+    def validate(self, value):
+        """Validate that current device is trusted before allowing logout all."""
+        request = self.context.get('request')
+        session_id = request.auth.get('session_id')
+        
+        # Get current session and device
+        current_session = Session.objects.select_related('device').get(id=session_id)
+        device = current_session.device
+        
+        # Check if device is trusted
+        if not device.is_trusted:
+            raise CustomDetailedError(
+                message="You can only logout from all devices using a trusted device. Trust this device first.",
+                error_reason='device_not_trusted',
+                code='device_not_trusted',
+                status_code=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        return value
 
     def create(self, validated_data):
         """Revoke all sessions of the user."""
