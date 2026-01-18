@@ -10,8 +10,7 @@ from drf_spectacular.types import OpenApiTypes
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import status
 
-
-from ..models import User, Device, Session
+from ..models import User, Device, Session, VerificationCode
 from ..utils import parse_device_from_user_agent, extract_client_ip
 from ..authentication import CustomAuthenticationFailed
 from ..exceptions import CustomDetailedError
@@ -40,7 +39,6 @@ class MeSerializer(serializers.ModelSerializer):
     def get_requires_email_verification(self, obj) -> bool:
         """Check if user needs email verification (local auth + not verified)."""
         return obj.auth_provider == 'local' and not obj.is_email_verified
-
 
 class LoginSerializer(serializers.Serializer):
     """

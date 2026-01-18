@@ -19,6 +19,12 @@ from ..serializers.core_auth_serializers import (
     LogoutAllSerializer,
     LogoutAllResponseSerializer,
 )
+from ..serializers.registration_and_oauth_serializers import (
+    RegisterSerializer,
+    RegisterResponseSerializer,
+    ValidateEmailSerializer,
+    ValidateUsernameSerializer,
+)
 
 
 class AuthViewSet(viewsets.ViewSet):
@@ -92,6 +98,67 @@ class AuthViewSet(viewsets.ViewSet):
                         'token_type': 'Bearer'
                     },
                     'session_id': str(session.id)
+                }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=RegisterSerializer,
+        responses=RegisterResponseSerializer,
+        description="Register a new user account with local authentication. Email verification required before full access.",
+        tags=['auth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def register(self, request):
+        """
+        Register new user account.
+        
+        Process:
+        1. Validate registration data (email, username, password, full_name, phone_number)
+        2. Create user with is_email_verified=False
+        3. Generate and send verification email (async, non-blocking)
+        4. Return user data with requires_email_verification=True flag
+        
+        Frontend must show email verification page when requires_email_verification=True.
+        """
+        
+        serializer = RegisterSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Registration failed',
+                    'data': {
+                        'errors': serializer.errors
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = serializer.save()
+        user = result['user']
+        requires_email_verification = result['requires_email_verification']
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Registration successful. Please verify your email to access the app.',
+                'data': {
+                    'user': {
+                        'id': str(user.id),
+                        'email': user.email,
+                        'username': user.username,
+                        'full_name': user.full_name,
+                        'phone_number': user.phone_number,
+                        'role': user.role,
+                        'is_email_verified': user.is_email_verified,
+                        'auth_provider': user.auth_provider,
+                        'profile_photo_url': user.profile_photo_url,
+                        'created_at': user.created_at.isoformat(),
+                    },
+                    'requires_email_verification': requires_email_verification
                 }
             },
             status=status.HTTP_200_OK
@@ -242,6 +309,107 @@ class AuthViewSet(viewsets.ViewSet):
                 'success': True,
                 'message': 'Logged out from all sessions',
                 'data': result
+            },
+            status=status.HTTP_200_OK
+        )
+
+
+class RegisterValidatorViewSet(viewsets.ViewSet):
+    """
+    Registration validation endpoints.
+    
+    Provides real-time validation for email and username availability during registration.
+    Endpoints:
+    - POST /accounts/register/validate-email/ - Check if email is available
+    - POST /accounts/register/validate-username/ - Check if username is available
+    """
+    
+    permission_classes = [AllowAny]
+    
+    @extend_schema(
+        request=ValidateEmailSerializer,
+        description="Validate if email is available for registration. Returns availability status.",
+        tags=['pre-registration validation']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def validate_email(self, request):
+        """
+        Validate email availability.
+        
+        Returns:
+        - available: True if email can be used, False if already registered
+        - message: Descriptive message
+        """
+        
+        serializer = ValidateEmailSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            # Extract error message
+            errors = serializer.errors
+            error_msg = 'Invalid email format.'
+            if 'email' in errors:
+                email_errors = errors['email']
+                if isinstance(email_errors, list) and email_errors:
+                    error_msg = str(email_errors[0])
+            
+            return Response(
+                {
+                    'success': False,
+                    'available': False,
+                    'message': error_msg
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return Response(
+            {
+                'success': True,
+                'available': True,
+                'message': 'Email is available for registration.'
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=ValidateUsernameSerializer,
+        description="Validate if username is available for registration. Returns availability status.",
+        tags=['pre-registration validation']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def validate_username(self, request):
+        """
+        Validate username availability.
+        
+        Returns:
+        - available: True if username can be used, False if already taken
+        - message: Descriptive message
+        """
+        
+        serializer = ValidateUsernameSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            # Extract error message
+            errors = serializer.errors
+            error_msg = 'Invalid username format.'
+            if 'username' in errors:
+                username_errors = errors['username']
+                if isinstance(username_errors, list) and username_errors:
+                    error_msg = str(username_errors[0])
+            
+            return Response(
+                {
+                    'success': False,
+                    'available': False,
+                    'message': error_msg
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return Response(
+            {
+                'success': True,
+                'available': True,
+                'message': 'Username is available for registration.'
             },
             status=status.HTTP_200_OK
         )
