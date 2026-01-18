@@ -35,12 +35,12 @@ class AuthViewSet(viewsets.ViewSet):
     @extend_schema(
         request=LoginSerializer,
         responses=LoginResponseSerializer,
-        description="Login with email and password. Returns JWT access token, refresh token, and session ID.",
+        description="Login with email/username and password. Returns JWT access token, refresh token, and session ID.",
         tags=['auth']
     )
     @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
     def login(self, request):
-        """Login with email and password, returns JWT tokens and session."""
+        """Login with email/username and password, returns JWT tokens and session."""
         
         serializer = LoginSerializer(data=request.data, context={'request': request})
         
@@ -62,6 +62,10 @@ class AuthViewSet(viewsets.ViewSet):
         access_token = result['access_token']
         refresh_token = result['refresh_token']
         
+        # Calculate flags
+        requires_email_verification = user.auth_provider == 'local' and not user.is_email_verified
+        is_onboarding_required = not user.onboarding_complete
+        
         return Response(
             {
                 'success': True,
@@ -70,11 +74,15 @@ class AuthViewSet(viewsets.ViewSet):
                     'user': {
                         'id': str(user.id),
                         'email': user.email,
+                        'username': user.username,
                         'full_name': user.full_name,
                         'phone_number': user.phone_number,
                         'role': user.role,
                         'is_email_verified': user.is_email_verified,
+                        'auth_provider': user.auth_provider,
                         'profile_photo_url': user.profile_photo_url,
+                        'is_onboarding_required': is_onboarding_required,
+                        'requires_email_verification': requires_email_verification,
                         'created_at': user.created_at.isoformat(),
                     },
                     'tokens': {

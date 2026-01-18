@@ -21,25 +21,31 @@ from core.settings import DEBUG
 class MeSerializer(serializers.ModelSerializer):
     """Serializer for current user profile data."""
     is_onboarding_required = serializers.SerializerMethodField(help_text="True if user needs to complete profile setup")
+    requires_email_verification = serializers.SerializerMethodField(help_text="True if user is from local auth and email is not verified")
     
     class Meta:
         model = User
         fields = [
-            'id', 'email', 'full_name', 'phone_number', 'role', 
+            'id', 'email', 'username', 'full_name', 'phone_number', 'role', 
             'profile_photo_url', 'is_email_verified', 'auth_provider',
-            'is_onboarding_required', 'created_at'
+            'is_onboarding_required', 'requires_email_verification', 'created_at'
         ]
         read_only_fields = fields
     
     @extend_schema_field(OpenApiTypes.BOOL)
     def get_is_onboarding_required(self, obj) -> bool:
         return bool(obj.is_onboarding_required())
+    
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_requires_email_verification(self, obj) -> bool:
+        """Check if user needs email verification (local auth + not verified)."""
+        return obj.auth_provider == 'local' and not obj.is_email_verified
 
 
 class LoginSerializer(serializers.Serializer):
     """
     Login serializer that handles:
-    - Email/password validation
+    - Email/username and password validation (accepts email OR username)
     - Device info extraction from User-Agent
     - IP address extraction
     - Device fingerprinting
@@ -49,21 +55,35 @@ class LoginSerializer(serializers.Serializer):
     Response includes user data, access/refresh tokens, and session_id
     """
     
-    email = serializers.EmailField(required=True, help_text="User email address")
+    email = serializers.EmailField(required=False,allow_null= True, allow_blank=True, help_text="User email address (either email or username required)")
+    username = serializers.CharField(required=False,allow_null= True, allow_blank=True, help_text="User username (either email or username required)")
     password = serializers.CharField(write_only=True, required=True, help_text="User password")
     location = serializers.JSONField(required=False, allow_null=True, help_text="Optional location: {city, country, country_code, latitude, longitude}. If not provided, will be auto-fetched from IP.")
     
     def validate(self, attrs):
-        """Validate email and password."""
-        email = attrs.get('email', '').lower()
+        """Validate email/username and password."""
+        email = attrs.get('email', '').strip() if attrs.get('email') else ''
+        username = attrs.get('username', '').strip() if attrs.get('username') else ''
         password = attrs.get('password')
         
-        # Check if user exists
+        # Ensure at least one of email or username is provided
+        if not email and not username:
+            raise CustomAuthenticationFailed(
+                'Either email or username must be provided.',
+                error_reason='missing_credentials',
+                session_status=None
+            )
+        
+        # Try to find user by email or username
+        user = None
         try:
-            user = User.objects.get(email=email)
+            if email:
+                user = User.objects.get(email=email.lower())
+            elif username:
+                user = User.objects.get(username=username)
         except User.DoesNotExist:
             raise CustomAuthenticationFailed(
-                'Invalid email or password.',
+                'Invalid email/username or password.',
                 error_reason='invalid_credentials',
                 session_status=None
             )
@@ -71,7 +91,7 @@ class LoginSerializer(serializers.Serializer):
         # Check password
         if not user.check_password(password):
             raise CustomAuthenticationFailed(
-                'Invalid email or password.',
+                'Invalid email/username or password.',
                 error_reason='invalid_credentials',
                 session_status=None
             )
@@ -325,7 +345,6 @@ class RefreshSerializer(serializers.Serializer):
         
         session = self.session
         user = session.user
-        
         # Generate new plain refresh token
         new_refresh_plain = secrets.token_urlsafe(32)
         new_refresh_hash = hashlib.sha256(new_refresh_plain.encode()).hexdigest()
@@ -354,7 +373,10 @@ class RefreshSerializer(serializers.Serializer):
                 'expires_in': expires_in,
                 'token_type': 'Bearer'
             },
-            'session_id': str(session.id)
+            'session_id': str(session.id),
+            'requires_onboarding': user.is_onboarding_required(),
+            'requres_email_verification':user.requires_email_verification()
+
         }
 
 

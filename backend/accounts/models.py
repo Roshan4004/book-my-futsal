@@ -24,6 +24,7 @@ class User(AbstractUser):
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
+    username = models.CharField(max_length=100, unique=True, null=True, blank=True, help_text="Optional username for login. Can be set by user or auto-generated from email (for local) or OAuth provider (for Google/Facebook)")
     phone_number = models.CharField(max_length=15, blank=True, null=True)
     full_name = models.CharField(max_length=100, blank=True)
     profile_photo_url = models.URLField(blank=True, null=True)
@@ -44,6 +45,7 @@ class User(AbstractUser):
         db_table = 'users'
         indexes = [
             models.Index(fields=['email']),
+            models.Index(fields=['username']),
             models.Index(fields=['phone_number']),
             models.Index(fields=['role']),
         ]
@@ -60,6 +62,10 @@ class User(AbstractUser):
     def is_onboarding_required(self):
         """Check if user needs to complete onboarding (profile setup)."""
         return not self.onboarding_complete
+    
+    def requires_email_verification(self):
+        """Check if user needs to verify email before proceeding with any functions of system"""
+        return self.auth_provider == 'local' and not self.is_email_verified
 
 
 class Device(models.Model):
