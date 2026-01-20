@@ -1,33 +1,60 @@
 import threading
+import datetime
+from django.template.loader import render_to_string
+from .email_context import get_frontend_url
+from .appwrite_helpers import create_appwrite_user
+from .appwrite_helpers import send_email_appwrite
 
-def send_verification_email_async(email, username, verification_code):
+
+def send_verification_email_async(email, username, verification_code, user_id=None, full_name=None, request=None):
     """
     Send verification email asynchronously in background thread.
-    Non-blocking operation - email sending doesn't delay response.
+    Also creates Appwrite shadow user in the same thread.
+    Non-blocking operation - doesn't delay response.
     
     Args:
         email (str): User email address
         username (str): User username
         verification_code (VerificationCode): Verification code object with token
+        user_id (str): Django user ID (for Appwrite user creation)
+        full_name (str): User full name (for Appwrite user creation)
+        request: Django request object (to extract frontend URL)
     """
-    def _send_email():
-        """Background email sending task."""
+    def _send_email_and_create_appwrite_user():
+        """Background task: create Appwrite user and send email."""
         try:
-            # TODO: Integrate with email service (SendGrid, AWS SES, etc.)
-            # For now, this is a placeholder that will be implemented in next iteration
-            # Example: from django.core.mail import send_mail
-            # send_mail(
-            #     subject=f"Verify your email - Futsal Booking",
-            #     message=f"Hi {username},\n\nPlease verify your email: {email}\n\nVerification code: {verification_code.code}\n\nOr use this link: {verification_code.token}",
-            #     from_email="noreply@futsalbooking.com",
-            #     recipient_list=[email],
-            #     fail_silently=False,
-            # )
-            pass
+            # Create Appwrite shadow user first (dependency for messaging)
+            if user_id and full_name:
+                create_appwrite_user(user_id, email, full_name)
+            
+            # Extract frontend URL from request
+            frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
+            
+            # Build verification link
+            verification_link = f"{frontend_url}/verify-email?token={verification_code.token}"
+            
+            # Build context with only custom vars needed for this email
+            context = {
+                'username': username,
+                'code': verification_code.code,
+                'verification_link': verification_link,
+                # ENV vars are automatically added by context processor
+            }
+            
+            # Render HTML template and send email
+            html_message = render_to_string('accounts/verification_email.html', context, request)
+            with open("output.html", "w", encoding='utf-8') as f:
+                f.write(html_message)
+            user_unique=email.split("@")[0]
+            email_sending_id=f"{user_unique}-{datetime.datetime.now().timestamp():.0f}"
+            print(email_sending_id)
+            send_email_appwrite(email_sending_id, "Verify your email - BookMyFutsal", html_message, user_id)
+
         except Exception as e:
-            # Silently fail - email is non-critical for now
+            # Log error in production
+            print(f"Failed to send email or create Appwrite user: {str(e)}")
             pass
     
-    # Start background thread for email sending
-    thread = threading.Thread(target=_send_email, daemon=True)
+    # Start single background thread for both Appwrite user creation and email sending
+    thread = threading.Thread(target=_send_email_and_create_appwrite_user, daemon=True)
     thread.start()

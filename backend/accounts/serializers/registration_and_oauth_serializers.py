@@ -143,7 +143,15 @@ class RegisterSerializer(serializers.Serializer):
         )
         
         # Send verification email async (non-blocking)
-        send_verification_email_async(email, username, verification_code)
+        # Also creates Appwrite shadow user in same background thread
+        send_verification_email_async(
+            email=email,
+            username=username,
+            verification_code=verification_code,
+            user_id=str(user.id),
+            full_name=full_name,
+            request = self.context.get('request')
+        )
         
         return {
             'user': user,

@@ -223,6 +223,10 @@ class AuthViewSet(viewsets.ViewSet):
             )
         
         serializer = MeSerializer(request.user)
+
+        from ..utilities.appwrite_helpers import test
+        test(request)
+
         
         return Response(
             {
