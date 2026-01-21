@@ -16,8 +16,9 @@ from rest_framework import serializers
 
 from ..models import User, VerificationCode
 from ..utilities.new_registeration_helper import send_verification_email_async
+from ..utilities.resend_verification_helper import resend_verification_email_async
 from .core_auth_serializers import MeSerializer
-
+from ..exceptions import CustomDetailedError
 
 class RegisterSerializer(serializers.Serializer):
     """
@@ -215,3 +216,180 @@ class ValidateUsernameSerializer(serializers.Serializer):
             )
         
         return username_stripped
+
+
+class EmailVerificationLinkSerializer(serializers.Serializer):
+    """
+    Serializer for verifying email via link (token).
+    Does NOT require authentication (public endpoint).
+    """
+    token = serializers.CharField(required=True, help_text="32-byte unique verification token from email link")
+    
+    def validate(self, attrs):
+        token = attrs.get('token')
+        
+        try:
+            verification_code = VerificationCode.objects.get(
+                token=token,
+                code_type='email_verification'
+            )
+        except VerificationCode.DoesNotExist:
+            raise CustomDetailedError(
+                "Invalid verification link. Please request a new one."
+            )
+        
+        if verification_code.is_expired():
+            raise CustomDetailedError(
+                "This verification link has expired. Please request a new one."
+            )
+        
+        if verification_code.is_used():
+            raise CustomDetailedError(
+                "This verification link has already been used."
+            )
+            
+        attrs['verification_obj'] = verification_code
+        return attrs
+    
+    def save(self):
+        """
+        Execute verification logic.
+        """
+        verification_code = self.validated_data['verification_obj']
+        user = verification_code.user
+        
+        # Verify user
+        user.is_email_verified = True
+        user.save()
+        
+        # Mark code as used
+        verification_code.used_at = timezone.now()
+        verification_code.save()
+        
+        return {
+            'user': user,
+            'verified': True
+        }
+
+
+class EmailVerificationCodeSerializer(serializers.Serializer):
+    """
+    Serializer for verifying email via 6-digit code.
+    REQUIRES authentication (user must be logged in).
+    """
+    code = serializers.CharField(
+        required=True, 
+        min_length=6, 
+        max_length=6,
+        help_text="6-digit verification code sent to email"
+    )
+    
+    def validate(self, attrs):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+             raise CustomDetailedError("Authentication required.")
+             
+        user = request.user
+        code = attrs.get('code')
+        
+        try:
+            # Find the latest active verification code for this user
+            verification_code = VerificationCode.objects.filter(
+                user=user,
+                code_type='email_verification',
+                code=code,
+                used_at__isnull=True
+            ).latest('created_at')
+            
+        except VerificationCode.DoesNotExist:
+            raise CustomDetailedError(
+                "Invalid verification code. Please check and try again."
+            )
+            
+        if verification_code.is_expired():
+            raise CustomDetailedError(
+                "This verification code has expired. Please request a new one."
+            )
+            
+        attrs['verification_obj'] = verification_code
+        return attrs
+
+    def save(self):
+        """
+        Execute verification logic.
+        """
+        verification_code = self.validated_data['verification_obj']
+        user = verification_code.user
+        
+        # Verify user
+        user.is_email_verified = True
+        user.save()
+        
+        # Mark code as used
+        verification_code.used_at = timezone.now()
+        verification_code.save()
+        
+        return {
+            'user': user,
+            'verified': True
+        }
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    """
+    Serializer to request a new verification email.
+    Requires authentication.
+    """
+    
+    def validate(self, attrs):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            raise CustomDetailedError("Authentication required.")
+            
+        user = request.user
+        
+        if user.is_email_verified:
+            raise CustomDetailedError("Your email is already verified.")
+            
+        return attrs
+    
+    def save(self):
+        """
+        Generate new code and send email.
+        """
+        request = self.context.get('request')
+        user = request.user
+        
+        # Invalidate old codes (optional but good practice)
+        VerificationCode.objects.filter(
+            user=user, 
+            code_type='email_verification',
+            used_at__isnull=True
+        ).delete()
+        
+        # Generate new code
+        verification_token = secrets.token_urlsafe(32)
+        verification_code_str = secrets.randbelow(999999)
+        
+        verification_code = VerificationCode.objects.create(
+            user=user,
+            email=user.email,
+            code_type='email_verification',
+            token=verification_token,
+            code=f"{verification_code_str:06d}",
+            expires_at=timezone.now() + timedelta(hours=6)
+        )
+        
+        # Send email async
+        resend_verification_email_async(
+            email=user.email,
+            username=user.username,
+            verification_code=verification_code,
+            user_id=str(user.id),
+            request=request
+        )
+        
+        return {
+            'message': 'Verification email sent.'
+        }
+

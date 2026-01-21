@@ -509,3 +509,17 @@ class LogoutResponseSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField()
     data = LogoutDataSerializer()
+
+
+class AvatarUploadSerializer(serializers.Serializer):
+    """
+    Serializer for uploading user avatar.
+    """
+    avatar = serializers.FileField(required=True, help_text="Image file (max 5MB)")
+    
+    def validate_avatar(self, value):
+        # Check file size (5MB limit)
+        limit = 5 * 1024 * 1024
+        if value.size > limit:
+            raise serializers.ValidationError('File too large. Size should not exceed 5 MiB.')
+        return value
