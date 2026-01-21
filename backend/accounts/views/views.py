@@ -2,6 +2,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser
 from drf_spectacular.utils import extend_schema
 
 from ..serializers.core_auth_serializers import (
@@ -18,12 +19,17 @@ from ..serializers.core_auth_serializers import (
     LogoutAllRequestSerializer,
     LogoutAllSerializer,
     LogoutAllResponseSerializer,
+    AvatarUploadSerializer,
 )
+from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
 from ..serializers.registration_and_oauth_serializers import (
     RegisterSerializer,
     RegisterResponseSerializer,
     ValidateEmailSerializer,
     ValidateUsernameSerializer,
+    EmailVerificationLinkSerializer,
+    EmailVerificationCodeSerializer,
+    ResendVerificationSerializer,
 )
 
 
@@ -163,7 +169,79 @@ class AuthViewSet(viewsets.ViewSet):
             },
             status=status.HTTP_200_OK
         )
-    
+    @extend_schema(
+        request=EmailVerificationLinkSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Verify email using a link token (public).",
+        tags=['email-verification']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def verify_email_link(self, request):
+        """Verify email using a link token."""
+        serializer = EmailVerificationLinkSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Verification failed',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        serializer.save()
+        return Response({'success': True, 'message': 'Email verified successfully.'}, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        request=EmailVerificationCodeSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Verify email using a 6-digit code (authenticated).",
+        tags=['email-verification']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def verify_email_code(self, request):
+        """Verify email using a 6-digit code."""
+        serializer = EmailVerificationCodeSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Verification failed',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        serializer.save()
+        return Response({'success': True, 'message': 'Email verified successfully.'}, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        request=ResendVerificationSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Resend verification email to the currently logged-in user.",
+        tags=['email-verification']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def resend_verification_email(self, request):
+        """Resend verification email."""
+        serializer = ResendVerificationSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to resend email',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        serializer.save()
+        return Response({'success': True, 'message': 'Verification email sent successfully.'}, status=status.HTTP_200_OK)
+
+
     @extend_schema(
         request=RefreshRequestSerializer,
         responses=RefreshResponseSerializer,
@@ -202,6 +280,63 @@ class AuthViewSet(viewsets.ViewSet):
             status=status.HTTP_200_OK
         )
     
+    
+    @extend_schema(
+        request=AvatarUploadSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}, "data": {"type": "object", "properties": {"photo_url": {"type": "string"}}}}}},
+        description="Upload user profile avatar. Updates locally and in Appwrite Storage. Handles cleanup of old avatar.",
+        tags=['auth', 'profile']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], parser_classes=[MultiPartParser, FormParser])
+    def upload_avatar(self, request):
+        """Upload and update user avatar."""
+        serializer = AvatarUploadSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Invalid file upload',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        image_file = serializer.validated_data['avatar']
+        user = request.user
+        old_photo_url = user.profile_photo_url
+        
+        try:
+            # Upload new image to Appwrite
+            new_photo_url = upload_image_to_appwrite(image_file)
+            
+            # Update user profile
+            user.profile_photo_url = new_photo_url
+            user.save(update_fields=['profile_photo_url'])
+            
+            # Cleanup old image from Appwrite if it exists
+            if old_photo_url:
+                delete_image_from_appwrite(old_photo_url)
+                
+            return Response(
+                {
+                    'success': True,
+                    'message': 'Avatar updated successfully',
+                    'data': {'photo_url': new_photo_url}
+                },
+                status=status.HTTP_200_OK
+            )
+            
+        except Exception as e:
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to upload avatar',
+                    'data': {'errors': str(e)}
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
     @extend_schema(
         responses=MeResponseSerializer,
         description="Get current authenticated user profile with onboarding status.",
@@ -223,10 +358,6 @@ class AuthViewSet(viewsets.ViewSet):
             )
         
         serializer = MeSerializer(request.user)
-
-        from ..utilities.appwrite_helpers import test
-        test(request)
-
         
         return Response(
             {

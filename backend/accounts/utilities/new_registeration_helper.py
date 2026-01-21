@@ -43,11 +43,8 @@ def send_verification_email_async(email, username, verification_code, user_id=No
             
             # Render HTML template and send email
             html_message = render_to_string('accounts/verification_email.html', context, request)
-            with open("output.html", "w", encoding='utf-8') as f:
-                f.write(html_message)
             user_unique=email.split("@")[0]
             email_sending_id=f"{user_unique}-{datetime.datetime.now().timestamp():.0f}"
-            print(email_sending_id)
             send_email_appwrite(email_sending_id, "Verify your email - BookMyFutsal", html_message, user_id)
 
         except Exception as e:

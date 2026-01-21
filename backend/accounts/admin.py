@@ -5,7 +5,7 @@ from .models import User, Device, VerificationCode, Session, OAuthAccount
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
-        ('Custom Fields', {'fields': ('phone_number', 'full_name', 'role', 'auth_provider', 'oauth_provider_id', 'is_email_verified')}),
+        ('Custom Fields', {'fields': ('phone_number', 'full_name', 'role', 'auth_provider', 'oauth_provider_id', 'is_email_verified', 'profile_photo_url', 'onboarding_complete', 'onboarding_complete_at')}),
     )
     list_display = ['email', 'full_name', 'role', 'is_active', 'is_staff']
     search_fields = ['email', 'full_name', 'phone_number']
