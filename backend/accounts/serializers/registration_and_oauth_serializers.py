@@ -17,6 +17,7 @@ from rest_framework import serializers
 from ..models import User, VerificationCode
 from ..utilities.new_registeration_helper import send_verification_email_async
 from ..utilities.resend_verification_helper import resend_verification_email_async
+from ..utilities.oauth_helpers import get_oauth_user_info
 from .core_auth_serializers import MeSerializer
 from ..exceptions import CustomDetailedError
 
@@ -127,7 +128,8 @@ class RegisterSerializer(serializers.Serializer):
             address=address,
             auth_provider='local',
             is_email_verified=False,
-            onboarding_complete=False
+            onboarding_complete=True,
+            role="user"
         )
         
         # Generate email verification code
@@ -151,7 +153,8 @@ class RegisterSerializer(serializers.Serializer):
             verification_code=verification_code,
             user_id=str(user.id),
             full_name=full_name,
-            request = self.context.get('request')
+            request = self.context.get('request'),
+            is_local=True
         )
         
         return {
@@ -185,10 +188,10 @@ class ValidateEmailSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True, help_text="Email address to validate")
     
     def validate_email(self, value):
-        """Validate email is unique."""
+        """Validate email is unique and not taken by active user."""
         email_lower = value.lower().strip()
         
-        if User.objects.filter(email=email_lower).exists():
+        if User.objects.filter(email=email_lower, is_active=True).exists():
             raise serializers.ValidationError(
                 "This email is already registered. Please login or use a different email."
             )
@@ -207,10 +210,10 @@ class ValidateUsernameSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=100, required=True, help_text="Username to validate")
     
     def validate_username(self, value):
-        """Validate username is unique."""
+        """Validate username is unique and not taken by active user."""
         username_stripped = value.strip()
         
-        if User.objects.filter(username=username_stripped).exists():
+        if User.objects.filter(username=username_stripped, is_active=True).exists():
             raise serializers.ValidationError(
                 "This username is already taken. Please choose a different username."
             )

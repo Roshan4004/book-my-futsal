@@ -1,7 +1,5 @@
 import hashlib
 import secrets
-import requests
-import threading
 from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
@@ -10,11 +8,10 @@ from drf_spectacular.types import OpenApiTypes
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import status
 
-from ..models import User, Device, Session, VerificationCode
-from ..utils import parse_device_from_user_agent, extract_client_ip
+from ..models import User, Session, OAuthAccount
+from ..utils import create_session_and_tokens
 from ..authentication import CustomAuthenticationFailed
 from ..exceptions import CustomDetailedError
-from core.settings import DEBUG
 
 
 class MeSerializer(serializers.ModelSerializer):
@@ -72,13 +69,13 @@ class LoginSerializer(serializers.Serializer):
                 session_status=None
             )
         
-        # Try to find user by email or username
+        # Try to find user by email or username (must be active)
         user = None
         try:
             if email:
-                user = User.objects.get(email=email.lower())
+                user = User.objects.get(email=email.lower(), is_active=True)
             elif username:
-                user = User.objects.get(username=username)
+                user = User.objects.get(username=username, is_active=True)
         except User.DoesNotExist:
             raise CustomAuthenticationFailed(
                 'Invalid email/username or password.',
@@ -107,137 +104,26 @@ class LoginSerializer(serializers.Serializer):
     
     def create(self, validated_data):
         """
-        Create session, device, and generate tokens.
-        This follows the auth doc pattern:
-        1. Extract device info from User-Agent
-        2. Extract IP from headers
-        3. Create device with fingerprint
-        4. Generate refresh token and hash it
-        5. Create session
-        6. Generate JWT tokens with session_id
-        7. Fetch location (from input or geo API async)
+        Create session, device, and generate tokens using shared helper.
         """
+        from ..utils import create_session_and_tokens
+        
         user = validated_data['user']
         request = self.context.get('request')
         location = validated_data.get('location')
         
-        # Extract User-Agent
-        user_agent = request.META.get('HTTP_USER_AGENT', '')
-        
-        # Parse device info from User-Agent
-        device_info = parse_device_from_user_agent(user_agent)
-        device_type = device_info.get('device_type', 'unknown')
-        device_os = device_info.get('device_os', 'unknown')
-        device_browser = device_info.get('device_browser', 'unknown')
-        
-        # Extract IP address
-        ip_address = extract_client_ip(request)
-        
-        # Create device fingerprint: MD5 hash of browser|OS|device_type
-        fingerprint_string = f"{device_browser}|{device_os}|{device_type}"
-        device_fingerprint = hashlib.md5(fingerprint_string.encode()).hexdigest()
-        
-        # Get or create device
-        device, _ = Device.objects.get_or_create(
-            device_fingerprint=device_fingerprint,
-            user=user,
-            is_deleted=False,
-            defaults={
-                'device_os': f"{device_os}",
-                'device_browser': f"{device_browser}",
-                'device_type': device_type,
-                'user_agent': user_agent,
-                'ip_address': ip_address,
-                'is_active': True
-            }
-        )
-        
-        # Generate refresh token: random 32-byte string, Base64 encoded
-        refresh_token_plain = secrets.token_urlsafe(32)
-        refresh_token_hash = hashlib.sha256(refresh_token_plain.encode()).hexdigest()
-        
-        # Create session with hashed refresh token and location
-        session = Session.objects.create(
-            user=user,
-            device=device,
-            refresh_token_hash=refresh_token_hash,
-            refresh_token_expires_at=timezone.now() + timedelta(days=7),
-            status='active',
-            location=location  # Save provided location
-        )
-        
-        # If location not provided, fetch it async in background
-        if not location:
-            thread = threading.Thread(
-                target=self._fetch_and_update_location,
-                args=(session, ip_address),
-                daemon=True
-            )
-            thread.start()
-        
-        # Generate JWT access token (5 min TTL) with session_id embedded
-        refresh_jwt = RefreshToken.for_user(user)
-        refresh_jwt['session_id'] = str(session.id)
-        access_token = str(refresh_jwt.access_token)
+        # Use shared helper to create session and tokens
+        result = create_session_and_tokens(user, request, location)
         
         return {
-            'user': user,
-            'session': session,
-            'device': device,
-            'access_token': access_token,
-            'refresh_token': refresh_token_plain,  # Send plain token to client only
-            'device_info': device_info,
+            'user': result['user'],
+            'session': result['session'],
+            'device': result['device'],
+            'access_token': result['access_token'],
+            'refresh_token': result['refresh_token'],
+            'device_info': result['device_info'],
             'location': location,
         }
-    
-    @staticmethod
-    def _fetch_and_update_location(session, ip_address):
-        """
-        Fetch location from geo IP API in background and update session.
-        Uses https://ip-api.com/.
-        """
-
-        if DEBUG != True:
-            try:
-                response = requests.get(
-                    f'http://ip-api.com/json/{ip_address}',
-                    timeout=5
-                )
-                
-                if response.status_code == 200:
-                    data = response.json()
-                    location = {
-                        'city': data.get('city', 'Unknown'),
-                        'country': data.get('country', 'Unknown'),
-                        'country_code': data.get('countryCode', 'Unknown'),
-                        'latitude': data.get('lat'),
-                        'longitude': data.get('lon'),
-                        'timezone': data.get('timezone'),
-                        'isp': data.get('org'),
-                    }
-                    
-                    # Update session with fetched location
-                    session.location = location
-                    session.save(update_fields=['location'])
-            except Exception as e:
-                # Silently fail - location is optional
-                pass
-        else:
-            # Because in localhost, ip is 127.0.0.1 and obviously would give us no location. So, rather populate session's location field using following data
-
-            location = {
-                "isp": "Cloudflare WARP",
-                "city": "Kathmandu",
-                "country": "Nepal",
-                "latitude": 27.7108,
-                "timezone": "Asia/Kathmandu",
-                "longitude": 85.3251,
-                "country_code": "NP"
-                }
-            
-            # Update session with fetched location
-            session.location = location
-            session.save(update_fields=['location'])
 
 
 class TokensSerializer(serializers.Serializer):
@@ -523,3 +409,235 @@ class AvatarUploadSerializer(serializers.Serializer):
         if value.size > limit:
             raise serializers.ValidationError('File too large. Size should not exceed 5 MiB.')
         return value
+
+class OAuthLoginSerializer(serializers.Serializer):
+    """
+    OAuth login/register serializer for Google and Facebook.
+    
+    Handles:
+    1. Token validation with provider
+    2. User lookup by OAuthAccount
+    3. Email conflict detection and resolution
+    4. Auto user creation if needed
+    5. Session and token generation
+    
+    Response: Same structure as LoginSerializer (user, tokens, session_id)
+    """
+    token = serializers.CharField(help_text="OAuth access token from provider")
+    provider = serializers.CharField(help_text="'google' or 'facebook'")
+    # location = serializers.JSONField(required=False, allow_null=True, help_text="Optional location data")
+    location=None
+    
+    def validate(self, attrs):
+        """
+        Validate OAuth token and handle user lookup/creation.
+        """
+        from ..utilities.oauth_helpers import get_oauth_user_info
+        
+        token = attrs.get('token')
+        provider = attrs.get('provider', '').lower()
+        location = attrs.get('location')
+        
+        # Validate provider
+        if provider not in ['google', 'facebook']:
+            raise CustomDetailedError(
+                message="Invalid provider. Must be 'google' or 'facebook'.",
+                error_reason='invalid_provider',
+                code='invalid_provider',
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validate token with provider
+        try:
+            oauth_user_info = get_oauth_user_info(token, provider)
+        except Exception as e:
+            raise CustomDetailedError(
+                message=f"OAuth token validation failed: {str(e)}",
+                error_reason='oauth_validation_failed',
+                code='oauth_token_invalid',
+                status_code=status.HTTP_401_UNAUTHORIZED
+            )
+        
+        provider_user_id = oauth_user_info.get('id')
+        oauth_email = oauth_user_info.get('email')  # May be None for Facebook
+        oauth_name = oauth_user_info.get('name', '')
+        oauth_picture = oauth_user_info.get('picture', '')
+        
+        if not provider_user_id:
+            raise CustomDetailedError(
+                message="Could not extract provider user ID from token.",
+                error_reason='oauth_missing_id',
+                code='oauth_missing_id',
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # FLOW 1: Check if OAuthAccount exists
+        oauth_account = OAuthAccount.objects.filter(
+            provider=provider,
+            provider_user_id=provider_user_id
+        ).first()
+        
+        if oauth_account:
+            # OAuthAccount found - user already linked
+            user = oauth_account.user
+            
+            # Check user is active
+            if not user.is_active:
+                raise CustomDetailedError(
+                    message="User account is inactive.",
+                    error_reason='user_inactive',
+                    code='user_inactive',
+                    status_code=status.HTTP_401_UNAUTHORIZED
+                )
+            
+            # Store for create() to use
+            attrs['user'] = user
+            attrs['oauth_user_info'] = oauth_user_info
+            return attrs
+        
+        # FLOW 2: OAuthAccount not found, check if email exists (must be active)
+        if oauth_email:
+            existing_user = User.objects.filter(email=oauth_email.lower(), is_active=True).first()
+            
+            if existing_user:
+                # Email exists - handle by provider
+                
+                if provider == 'google':
+                    # GOOGLE: Strict email linking - ask to link to existing account
+                    if existing_user.auth_provider == 'local':
+                        raise CustomDetailedError(
+                            message=f"This email is already linked to a local account. Please link your Google account to existing profile, or login with email/password.",
+                            error_reason='email_exists_local',
+                            code='email_exists_local_account',
+                            status_code=status.HTTP_409_CONFLICT,
+                            extra_data={
+                                'email': oauth_email,
+                                'provider': provider,
+                                'existing_auth_provider': 'local'
+                            }
+                        )
+                    elif existing_user.auth_provider == 'facebook':
+                        raise CustomDetailedError(
+                            message=f"This email is already linked to a Facebook account. Please use Facebook to login.",
+                            error_reason='email_exists_facebook',
+                            code='email_exists_facebook_account',
+                            status_code=status.HTTP_409_CONFLICT,
+                            extra_data={
+                                'email': oauth_email,
+                                'provider': provider,
+                                'existing_auth_provider': 'facebook'
+                            }
+                        )
+                    elif existing_user.auth_provider == 'google':
+                        raise CustomDetailedError(
+                            message=f"This email is already linked to a Google account. Please use Google to login.",
+                            error_reason='email_exists_google',
+                            code='email_exists_google_account',
+                            status_code=status.HTTP_409_CONFLICT,
+                            extra_data={
+                                'email': oauth_email,
+                                'provider': provider,
+                                'existing_auth_provider': 'google'
+                            }
+                        )
+                
+                elif provider == 'facebook':
+                    # FACEBOOK: Flexible - ignore email conflict, nullify email
+                    # User can add their own email later in settings
+                    oauth_email = None
+        
+        # FLOW 3: Create new user
+        # Generate unique username
+        from ..utils import generate_unique_username
+        
+        generated_username = generate_unique_username(
+            name=oauth_name,
+            provider=provider
+        )
+        
+        # Use oauth_email directly (already nullified if conflict)
+        user_email = oauth_email.lower() if oauth_email else None
+        
+        # Create new user
+        user = User.objects.create_user(
+            email=user_email,
+            username=generated_username,
+            full_name=oauth_name,
+            profile_photo_url=oauth_picture,
+            auth_provider=provider,
+            is_email_verified=(provider == 'google' and bool(oauth_email)),  # Google verifies only if we have email
+            is_active=True,
+            onboarding_complete=False,
+            role="user"
+        )
+        
+        # Create OAuthAccount link
+        OAuthAccount.objects.create(
+            user=user,
+            provider=provider,
+            provider_user_id=provider_user_id
+        )
+        
+        # Async tasks (non-blocking):
+        # 1. Create Appwrite shadow user
+        # 2. Download and upload avatar to Appwrite
+        from ..utilities.new_registeration_helper import send_verification_email_async, upload_oauth_avatar_async
+        
+        # Create Appwrite user (is_local=False means no email verification needed)
+        send_verification_email_async(
+            email=user_email,
+            username=generated_username,
+            verification_code=None,
+            user_id=str(user.id),
+            full_name=oauth_name,
+            request=self.context.get('request'),
+            is_local=False
+        )
+        
+        # Upload avatar if available
+        if oauth_picture:
+            upload_oauth_avatar_async(user, oauth_picture, provider)
+        
+        # Store for create() to use
+        attrs['user'] = user
+        attrs['oauth_user_info'] = oauth_user_info
+        attrs['is_new_user'] = True
+        return attrs
+    
+    def create(self, validated_data):
+        """
+        Create session, device, and tokens using shared helper.
+        Returns same structure as LoginSerializer.
+        """
+        user = validated_data['user']
+        request = self.context.get('request')
+        location = validated_data.get('location')
+        is_new_user = validated_data.get('is_new_user', False)
+        oauth_user_info = validated_data.get('oauth_user_info', {})
+        
+        # Use shared helper to create session and tokens
+        result = create_session_and_tokens(user, request, location)
+        
+        return {
+            'user': result['user'],
+            'access_token': result['access_token'],
+            'refresh_token': result['refresh_token'],
+            'session_id': str(result['session'].id),
+            'is_new_user': is_new_user,
+        }
+
+
+class OAuthLoginDataSerializer(serializers.Serializer):
+    """Response data for OAuth login endpoint."""
+    user = MeSerializer()
+    access_token = serializers.CharField()
+    refresh_token = serializers.CharField()
+    session_id = serializers.CharField()
+    is_new_user = serializers.BooleanField()
+
+
+class OAuthLoginResponseSerializer(serializers.Serializer):
+    """Success response for OAuth login endpoint."""
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = OAuthLoginDataSerializer()

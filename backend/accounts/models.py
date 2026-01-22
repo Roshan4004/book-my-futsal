@@ -23,7 +23,7 @@ class User(AbstractUser):
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(unique=True)
+    email = models.EmailField(unique=True, null=True, blank=True)
     username = models.CharField(max_length=100, unique=True, null=True, blank=True, help_text="Optional username for login. Can be set by user or auto-generated from email (for local) or OAuth provider (for Google/Facebook)")
     address = models.CharField(max_length=255, blank=True, null=True)
     phone_number = models.CharField(max_length=15, blank=True, null=True)
@@ -31,7 +31,6 @@ class User(AbstractUser):
     profile_photo_url = models.URLField(blank=True, null=True)
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='user')
     auth_provider = models.CharField(max_length=20, choices=AUTH_PROVIDER_CHOICES, default='local')
-    oauth_provider_id = models.CharField(max_length=100, blank=True, null=True)
     is_email_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -212,9 +211,6 @@ class OAuthAccount(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='oauth_accounts')
     provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES)
     provider_user_id = models.CharField(max_length=100)
-    access_token = models.TextField(null=True, blank=True)
-    refresh_token = models.TextField(null=True, blank=True)
-    token_expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     

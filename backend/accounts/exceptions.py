@@ -10,11 +10,12 @@ class CustomDetailedError(APIException):
     Allows returning standardized {success, message, data} with error_reason.
     Extends APIException so it bubbles up from serializer and reaches exception handler.
     """
-    def __init__(self, message, error_reason=None, code=None, status_code=status.HTTP_400_BAD_REQUEST):
+    def __init__(self, message, error_reason=None, code=None, status_code=status.HTTP_400_BAD_REQUEST, extra_data={}):
         self.message = message
         self.error_reason = error_reason
         self.code = code or 'validation_failed'
         self.status_code = status_code
+        self.extra_data=extra_data
         super().__init__(detail=message)
 
 def custom_exception_handler(exc, context):
@@ -48,7 +49,8 @@ def custom_exception_handler(exc, context):
                 'success': False,
                 'message': exc.message,
                 'data': {
-                    'error_reason': exc.error_reason
+                    'error_reason': exc.error_reason,
+                    'extra_data': exc.extra_data
                 }
             },
             status=exc.status_code
