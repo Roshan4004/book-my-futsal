@@ -20,6 +20,8 @@ from ..serializers.core_auth_serializers import (
     LogoutAllSerializer,
     LogoutAllResponseSerializer,
     AvatarUploadSerializer,
+    OAuthLoginSerializer,
+    OAuthLoginResponseSerializer,
 )
 from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
 from ..serializers.registration_and_oauth_serializers import (
@@ -29,7 +31,7 @@ from ..serializers.registration_and_oauth_serializers import (
     ValidateUsernameSerializer,
     EmailVerificationLinkSerializer,
     EmailVerificationCodeSerializer,
-    ResendVerificationSerializer,
+    ResendVerificationSerializer
 )
 
 
@@ -104,6 +106,57 @@ class AuthViewSet(viewsets.ViewSet):
                         'token_type': 'Bearer'
                     },
                     'session_id': str(session.id)
+                }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=OAuthLoginSerializer,
+        responses=OAuthLoginResponseSerializer,
+        description="OAuth login with Google or Facebook. Handles token validation, user lookup, account linking, and session creation.",
+        tags=['oauth']
+    )
+    @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
+    def oauth_login(self, request):
+        """
+        OAuth login endpoint.
+        
+        Accepts: token, provider, optional location
+        
+        Handles:
+        1. Token validation with provider
+        2. User lookup by OAuthAccount
+        3. Email conflict detection (409 Conflict if needed)
+        4. Auto user creation if new
+        5. Session and JWT token generation
+        
+        Returns: User data, access/refresh tokens, session_id, is_new_user flag
+        """
+        serializer = OAuthLoginSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'OAuth login failed',
+                    'data': serializer.errors
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = serializer.save()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'OAuth login successful',
+                'data': {
+                    'user': MeSerializer(result['user']).data,
+                    'access_token': result['access_token'],
+                    'refresh_token': result['refresh_token'],
+                    'session_id': result['session_id'],
+                    'is_new_user': result['is_new_user'],
                 }
             },
             status=status.HTTP_200_OK
@@ -460,6 +513,7 @@ class RegisterValidatorViewSet(viewsets.ViewSet):
     """
     
     permission_classes = [AllowAny]
+    serializer_class = ValidateEmailSerializer  # For drf-spectacular
     
     @extend_schema(
         request=ValidateEmailSerializer,
