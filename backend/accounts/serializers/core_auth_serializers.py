@@ -715,6 +715,7 @@ class OnboardingUpdateSerializer(serializers.Serializer):
         """Update user fields and mark onboarding as complete."""
         import threading
         from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
+        from ..utilities.new_registeration_helper import send_onboarding_complete_email_async
         
         request = self.context.get('request')
         user = request.user
@@ -741,6 +742,9 @@ class OnboardingUpdateSerializer(serializers.Serializer):
             user.address = address
             update_fields.append('address')
         
+        # Create threading event for upload completion synchronization
+        upload_complete_event = threading.Event()
+        
         # Handle avatar upload asynchronously
         if avatar:
             old_photo_url = user.profile_photo_url
@@ -760,11 +764,17 @@ class OnboardingUpdateSerializer(serializers.Serializer):
                     import logging
                     logger = logging.getLogger(__name__)
                     logger.error(f"Onboarding avatar upload failed for user {user.id}: {str(e)}")
+                finally:
+                    # Signal: upload complete (whether success or fail)
+                    upload_complete_event.set()
             
             # Spawn background thread (non-blocking)
             thread = threading.Thread(target=upload_and_cleanup, daemon=True)
             thread.start()
             # Don't add to update_fields yet - will be updated by thread
+        else:
+            # No avatar upload, mark event as complete immediately
+            upload_complete_event.set()
         
         # Handle password for OAuth users
         if password:
@@ -779,6 +789,10 @@ class OnboardingUpdateSerializer(serializers.Serializer):
         # Save only updated fields
         if update_fields:
             user.save(update_fields=update_fields)
+        
+        # Send onboarding complete email asynchronously (waits for upload if needed)
+        if user.email:
+            send_onboarding_complete_email_async(user, request, upload_complete_event)
         
         return {
             'user': user,

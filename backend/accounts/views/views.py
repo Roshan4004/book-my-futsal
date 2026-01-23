@@ -27,7 +27,7 @@ from ..serializers.core_auth_serializers import (
     OnboardingResponseSerializer,
 )
 from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
-from ..serializers.registration_and_oauth_serializers import (
+from ..serializers.registration_serializers import (
     RegisterSerializer,
     RegisterResponseSerializer,
     ValidateEmailSerializer,
