@@ -1,7 +1,7 @@
 import threading
 import datetime
 from django.template.loader import render_to_string
-from .email_context import get_frontend_url
+from .context_data import get_frontend_url
 from .appwrite_helpers import create_appwrite_user
 from .appwrite_helpers import send_email_appwrite
 
@@ -98,4 +98,149 @@ def upload_oauth_avatar_async(user, avatar_url, provider):
     
     # Start background thread
     thread = threading.Thread(target=_download_and_upload_avatar, daemon=True)
+    thread.start()
+
+
+def send_onboarding_complete_email_async(user, request=None, upload_complete_event=None):
+    """
+    Send onboarding completion email with profile summary and login methods.
+    Runs asynchronously in background thread (non-blocking).
+    
+    Waits for avatar upload to complete if one is in progress, ensuring
+    the email includes the latest profile photo URL.
+    
+    Args:
+        user: Django User object (with full profile data)
+        request: Django request object (to extract frontend URL)
+        upload_complete_event: threading.Event() to signal when avatar upload is done
+    """
+    def _send_email():
+        """Background task: send onboarding complete email."""
+        try:
+            from .appwrite_helpers import send_email_appwrite
+            
+            # Only send if user has email
+            if not user.email:
+                return
+            
+            # Wait for avatar upload to complete if in progress
+            if upload_complete_event:
+                upload_complete_event.wait()  # Blocks until upload finishes
+            
+            # Refresh user from DB to get latest profile_photo_url
+            user.refresh_from_db()
+            
+            # Extract frontend URL from request
+            frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
+            
+            # Build dashboard URL
+            dashboard_url = f"{frontend_url}/dashboard"
+            
+            # Determine login methods
+            has_email = bool(user.email)
+            has_password = user.has_usable_password()
+            
+            # Build context with custom vars needed for this email
+            context = {
+                'full_name': user.full_name or user.username,
+                'email': user.email,
+                'phone_number': user.phone_number or 'Not provided',
+                'address': user.address or 'Not provided',
+                'profile_photo_url': user.profile_photo_url,
+                'auth_provider': user.auth_provider,
+                'has_email': has_email,
+                'has_password': has_password,
+                'dashboard_url': dashboard_url,
+                # ENV vars are automatically added by context processor
+            }
+            
+            # Render HTML template
+            html_message = render_to_string('accounts/onboarding_complete_email.html', context, request)
+            user_unique = user.email.split("@")[0] if user.email else user.username
+            email_sending_id = f"{user_unique}-{datetime.datetime.now().timestamp():.0f}"
+            
+            # Send via Appwrite
+            send_email_appwrite(email_sending_id, "Welcome to BookMyFutsal! Your Profile is Ready", html_message, str(user.id))
+            
+        except Exception as e:
+            # Log error in production but don't block
+            print(f"Failed to send onboarding complete email: {str(e)}")
+            pass
+    
+    # Start background thread (non-blocking)
+    thread = threading.Thread(target=_send_email, daemon=True)
+    thread.start()
+
+
+def send_email_verification_success_async(user, request=None):
+    """
+    Send email verification success confirmation.
+    Runs asynchronously in background thread (non-blocking).
+    
+    Sent after user successfully verifies their email via link or code.
+    Includes next steps, login options, and dashboard link.
+    
+    Args:
+        user: Django User object
+        request: Django request object (to extract frontend URL)
+    """
+    def _send_email():
+        """Background task: send email verification success email."""
+        try:
+            from .appwrite_helpers import send_email_appwrite
+            
+            # Only send if user has email
+            if not user.email:
+                return
+            
+            # Refresh user to get latest profile data
+            user.refresh_from_db()
+            
+            # Extract frontend URL from request
+            frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
+            dashboard_url = f"{frontend_url}/dashboard"
+            
+            # Get user profile data
+            full_name = user.first_name or user.username
+            phone_number = user.phone_number or "Not set"
+            address = user.address or "Not set"
+            profile_photo_url = user.profile_photo_url or None
+            
+            # Determine primary auth provider
+            oauth_account = user.oauth_accounts.first()
+            auth_provider = oauth_account.provider if oauth_account else "local"
+            
+            # Check login capabilities
+            has_password = user.has_usable_password()
+            has_email = bool(user.email)
+            
+            # Build context matching onboarding email structure
+            context = {
+                'full_name': full_name,
+                'email': user.email,
+                'phone_number': phone_number,
+                'address': address,
+                'profile_photo_url': profile_photo_url,
+                'auth_provider': auth_provider,
+                'has_email': has_email,
+                'has_password': has_password,
+                'dashboard_url': dashboard_url,
+                # ENV vars are automatically added by context processor
+            }
+            
+            # Render HTML template
+            html_message = render_to_string('accounts/email_verification_success.html', context, request)
+            user_unique = user.email.split("@")[0] if user.email else user.username
+            email_sending_id = f"{user_unique}-{datetime.datetime.now().timestamp():.0f}"
+            
+            # Send via Appwrite
+            send_email_appwrite(email_sending_id, "Email Verified Successfully!", html_message, str(user.id))
+            
+        except Exception as e:
+            # Log error in production but don't block
+            print(f"Failed to send email verification success: {str(e)}")
+            pass
+    
+    # Start background thread (non-blocking)
+    thread = threading.Thread(target=_send_email, daemon=True)
     thread.start()

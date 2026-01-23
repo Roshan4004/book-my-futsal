@@ -135,7 +135,7 @@ def create_session_and_tokens(user, request, location=None):
     from datetime import timedelta
     from django.utils import timezone
     from rest_framework_simplejwt.tokens import RefreshToken
-    from .models import Device, Session
+    from ..models import Device, Session
     from core.settings import DEBUG
     
     # Extract User-Agent
@@ -197,6 +197,9 @@ def create_session_and_tokens(user, request, location=None):
     refresh_jwt['session_id'] = str(session.id)
     access_token = str(refresh_jwt.access_token)
     
+    user.last_login = timezone.now()
+    user.save(update_fields=['last_login'])
+
     return {
         'user': user,
         'session': session,
@@ -214,7 +217,7 @@ def _fetch_and_update_location(session, ip_address):
     """
     import requests
     from django.utils import timezone
-    from .models import Session
+    from ..models import Session
     from core.settings import DEBUG
     
     if DEBUG != True:
@@ -264,7 +267,7 @@ def generate_unique_username(name, provider=None):
     Generate a unique username with random UUID suffix for privacy.
     """
     import random
-    from .models import User
+    from ..models import User
     
     # Clear spaces and convert to lowercase
     base_username = name.replace(' ', '').lower() if name else (provider or 'user')

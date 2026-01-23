@@ -1,7 +1,7 @@
 import threading
 import datetime
 from django.template.loader import render_to_string
-from .email_context import get_frontend_url
+from .context_data import get_frontend_url
 from .appwrite_helpers import send_email_appwrite
 
 

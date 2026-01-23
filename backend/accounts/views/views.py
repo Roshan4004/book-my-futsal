@@ -22,9 +22,12 @@ from ..serializers.core_auth_serializers import (
     AvatarUploadSerializer,
     OAuthLoginSerializer,
     OAuthLoginResponseSerializer,
+    OnboardingDetailSerializer,
+    OnboardingUpdateSerializer,
+    OnboardingResponseSerializer,
 )
 from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
-from ..serializers.registration_and_oauth_serializers import (
+from ..serializers.registration_serializers import (
     RegisterSerializer,
     RegisterResponseSerializer,
     ValidateEmailSerializer,
@@ -338,7 +341,7 @@ class AuthViewSet(viewsets.ViewSet):
         request=AvatarUploadSerializer,
         responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}, "data": {"type": "object", "properties": {"photo_url": {"type": "string"}}}}}},
         description="Upload user profile avatar. Updates locally and in Appwrite Storage. Handles cleanup of old avatar.",
-        tags=['auth', 'profile']
+        tags=['auth']
     )
     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], parser_classes=[MultiPartParser, FormParser])
     def upload_avatar(self, request):
@@ -417,6 +420,95 @@ class AuthViewSet(viewsets.ViewSet):
                 'success': True,
                 'message': 'User profile retrieved',
                 'data': serializer.data
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}, "data": {"type": "object"}}}},
+        description="Get onboarding form data with current user state and required field flags.",
+        tags=['onboarding'],
+    )
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
+    def onboarding(self, request):
+        """Get onboarding form data showing current user state and required fields."""
+        user = request.user
+        
+        # Check if onboarding already completed
+        if user.onboarding_complete:
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Onboarding already complete',
+                    'data': {'error_reason': 'onboarding_completed'}
+                },
+                status=status.HTTP_200_OK
+            )
+        
+        # Determine which fields are required (all required)
+        full_name_required = not bool(user.full_name)
+        phone_required = not bool(user.phone_number)
+        address_required = not bool(user.address)
+        avatar_required = not bool(user.profile_photo_url)
+        
+        # Can set password only if OAuth + has email
+        can_set_password = user.auth_provider != 'local' and bool(user.email)
+        
+        serializer = OnboardingDetailSerializer({
+            'full_name': user.full_name or '',
+            'phone_number': user.phone_number or '',
+            'address': user.address or '',
+            'profile_photo_url': user.profile_photo_url,
+            'auth_provider': user.auth_provider,
+            'email': user.email,
+            'full_name_required': full_name_required,
+            'phone_required': phone_required,
+            'address_required': address_required,
+            'avatar_required': avatar_required,
+            'can_set_password': can_set_password,
+        })
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Onboarding form data retrieved',
+                'data': serializer.data
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=OnboardingUpdateSerializer,
+        responses=OnboardingResponseSerializer,
+        description="Submit onboarding form. Updates user profile and marks onboarding as complete. All fields optional - send only what changed.",
+        tags=['onboarding'],
+    )
+    @action(detail=False, methods=['patch'], permission_classes=[IsAuthenticated], parser_classes=[MultiPartParser, FormParser])
+    def onboarding_update(self, request):
+        """Update onboarding data and mark onboarding as complete."""
+        serializer = OnboardingUpdateSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Onboarding update failed',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = serializer.save()
+        user = result['user']
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Onboarding completed successfully',
+                'data': {
+                    'user': MeSerializer(user).data,
+                    'onboarding_complete': True
+                }
             },
             status=status.HTTP_200_OK
         )

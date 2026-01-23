@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from ..models import User, VerificationCode
-from ..utilities.new_registeration_helper import send_verification_email_async
+from ..utilities.new_registeration_helper import send_verification_email_async, send_email_verification_success_async
 from ..utilities.resend_verification_helper import resend_verification_email_async
 from ..utilities.oauth_helpers import get_oauth_user_info
 from .core_auth_serializers import MeSerializer
@@ -269,6 +269,9 @@ class EmailVerificationLinkSerializer(serializers.Serializer):
         verification_code.used_at = timezone.now()
         verification_code.save()
         
+        # Send verification success email async
+        send_email_verification_success_async(user, self.context.get('request'))
+        
         return {
             'user': user,
             'verified': True
@@ -331,6 +334,9 @@ class EmailVerificationCodeSerializer(serializers.Serializer):
         # Mark code as used
         verification_code.used_at = timezone.now()
         verification_code.save()
+        
+        # Send verification success email async
+        send_email_verification_success_async(user, self.context.get('request'))
         
         return {
             'user': user,

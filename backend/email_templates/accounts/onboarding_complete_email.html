@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to {{ COMPANY_NAME }}!</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 0;
+        }
+        .card {
+            background-color: white;
+            margin: 0;
+        }
+        .header {
+            background-color: {{ PRIMARY_COLOR }};
+            padding: 30px 20px;
+            text-align: center;
+        }
+        .header h2 {
+            color: white;
+            margin: 0;
+            font-size: 22px;
+        }
+        .header img {
+            max-height: 40px;
+        }
+        .body {
+            padding: 30px 20px;
+        }
+        .body h1 {
+            color: {{ PRIMARY_COLOR }};
+            margin: 0 0 15px 0;
+            font-size: 20px;
+        }
+        .body p {
+            color: #333;
+            margin: 0 0 15px 0;
+            line-height: 1.5;
+            font-size: 14px;
+        }
+        .section-title {
+            color: {{ PRIMARY_COLOR }};
+            font-size: 16px;
+            font-weight: bold;
+            margin: 20px 0 10px 0;
+        }
+        .info-item {
+            background-color: #f9f9f9;
+            padding: 12px 15px;
+            margin: 8px 0;
+            border-left: 3px solid {{ PRIMARY_COLOR }};
+            font-size: 14px;
+            color: #333;
+        }
+        .info-label {
+            color: #666;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+        .info-value {
+            color: #333;
+            font-size: 14px;
+        }
+        .login-methods {
+            background-color: #f0f8f0;
+            border: 1px solid {{ PRIMARY_COLOR }};
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 4px;
+        }
+        .method-badge {
+            display: inline-block;
+            background-color: {{ PRIMARY_COLOR }};
+            color: white;
+            padding: 5px 10px;
+            margin: 3px 3px 3px 0;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .button-container {
+            text-align: center;
+            margin: 25px 0;
+        }
+        .btn-dashboard {
+            background-color: {{ PRIMARY_COLOR }};
+            color: white !important;
+            padding: 14px 35px;
+            text-decoration: none;
+            font-weight: bold;
+            border-radius: 4px;
+            display: inline-block;
+            font-size: 15px;
+            text-transform: uppercase;
+        }
+        .btn-dashboard:hover {
+            background-color: {{ SECONDARY_COLOR }};
+        }
+        .profile-preview {
+            background-color: #fafafa;
+            border: 1px solid #e0e0e0;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 4px;
+        }
+        .profile-item {
+            margin: 10px 0;
+            font-size: 14px;
+            color: #333;
+        }
+        .profile-avatar {
+            text-align: center;
+            margin: 15px 0;
+        }
+        .profile-avatar img {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 2px solid {{ PRIMARY_COLOR }};
+        }
+        .success-badge {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            margin: 15px 0;
+            border-radius: 4px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .help-box {
+            background-color: #fff3cd;
+            border: 1px solid #ffc107;
+            padding: 12px 15px;
+            margin: 15px 0;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #333;
+        }
+        .help-box a {
+            color: {{ PRIMARY_COLOR }};
+            text-decoration: none;
+            font-weight: bold;
+        }
+        .footer {
+            background-color: #f5f5f5;
+            border-top: 1px solid #e0e0e0;
+            padding: 20px;
+            text-align: center;
+        }
+        .footer-copyright {
+            font-size: 11px;
+            color: #999;
+            margin: 0 0 10px 0;
+        }
+        .footer-link {
+            font-size: 11px;
+            color: {{ PRIMARY_COLOR }};
+            text-decoration: none;
+            margin: 0 5px;
+        }
+        @media screen and (max-width: 600px) {
+            .container {
+                margin: 10px;
+            }
+            .body {
+                padding: 20px 15px;
+            }
+            .btn-dashboard {
+                padding: 12px 25px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            
+            <!-- Header -->
+            <div class="header">
+                {% if COMPANY_LOGO_URL %}
+                    <img src="{{ COMPANY_LOGO_URL }}" alt="{{ COMPANY_NAME }}">
+                {% else %}
+                    <h2>{{ COMPANY_NAME }}</h2>
+                {% endif %}
+            </div>
+            
+            <!-- Body -->
+            <div class="body">
+                <h1>Welcome, {{ full_name }}! 🎉</h1>
+                
+                <p>
+                    Your profile setup is complete! You're all set to book your favorite futsal courts and manage your bookings.
+                </p>
+                
+                <!-- Success Badge -->
+                <div class="success-badge">
+                    ✓ Profile Setup Complete
+                </div>
+                
+                <!-- Profile Preview -->
+                <div class="section-title">Your Profile</div>
+                <div class="profile-preview">
+                    {% if profile_photo_url %}
+                    <div class="profile-avatar">
+                        <img src="{{ profile_photo_url }}" alt="{{ full_name }}">
+                    </div>
+                    {% endif %}
+                    
+                    <div class="profile-item">
+                        <strong>Name:</strong> {{ full_name }}
+                    </div>
+                    <div class="profile-item">
+                        <strong>Email:</strong> {{ email }}
+                    </div>
+                    <div class="profile-item">
+                        <strong>Phone:</strong> {{ phone_number }}
+                    </div>
+                    <div class="profile-item">
+                        <strong>Address:</strong> {{ address }}
+                    </div>
+                </div>
+                
+                <!-- Login Methods -->
+                <div class="section-title">How You Can Login</div>
+                <div class="login-methods">
+                    {% if auth_provider == 'google' %}
+                        <div class="method-badge">🔐 Google</div>
+                    {% endif %}
+                    {% if auth_provider == 'facebook' %}
+                        <div class="method-badge">👥 Facebook</div>
+                    {% endif %}
+                    {% if has_email and has_password %}
+                        <div class="method-badge">✉️ Email and Password 🔑</div>
+                    {% endif %}
+                    {% comment %} {% if has_password %}
+                        <div class="method-badge">🔑 Password</div>
+                    {% endif %} {% endcomment %}
+                    <p style="margin: 10px 0 0 0; font-size: 13px; color: #666;">
+                        Use any of the above methods to login to your account. You can also add more login methods in your settings.
+                    </p>
+                </div>
+                
+                <!-- CTA Button -->
+                <div class="button-container">
+                    <a href="{{ dashboard_url }}" class="btn-dashboard">Go to Dashboard</a>
+                </div>
+                
+                <!-- Help Box -->
+                <div class="help-box">
+                    <strong>💡 Tip:</strong> You can update your profile anytime from your account settings. Need help? <a href="{{ CONTACT_URL }}">Contact us</a>.
+                </div>
+                
+                <p style="margin-top: 20px; font-size: 13px; color: #666;">
+                    Start booking your favorite futsal courts now and enjoy seamless court management!
+                </p>
+            </div>
+            
+            <!-- Footer -->
+            <div class="footer">
+                <div class="footer-copyright">&copy; {{ current_year }} {{ COMPANY_NAME }}. All rights reserved.</div>
+                <div>
+                    <a href="{{ CONTACT_URL }}" class="footer-link">Contact</a> | 
+                    <a href="{{ PRIVACY_URL }}" class="footer-link">Privacy</a> | 
+                    <a href="{{ TERMS_URL }}" class="footer-link">Terms</a>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</body>
+</html>
