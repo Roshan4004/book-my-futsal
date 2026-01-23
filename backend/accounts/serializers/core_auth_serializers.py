@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import status
 
 from ..models import User, Session, OAuthAccount
-from ..utils import create_session_and_tokens
+from ..utilities.auth_helper import create_session_and_tokens
 from ..authentication import CustomAuthenticationFailed
 from ..exceptions import CustomDetailedError
 
@@ -106,7 +106,7 @@ class LoginSerializer(serializers.Serializer):
         """
         Create session, device, and generate tokens using shared helper.
         """
-        from ..utils import create_session_and_tokens
+        from ..utilities.auth_helper import create_session_and_tokens
         
         user = validated_data['user']
         request = self.context.get('request')
@@ -548,7 +548,7 @@ class OAuthLoginSerializer(serializers.Serializer):
         
         # FLOW 3: Create new user
         # Generate unique username
-        from ..utils import generate_unique_username
+        from ..utilities.auth_helper import generate_unique_username
         
         generated_username = generate_unique_username(
             name=oauth_name,
@@ -641,3 +641,159 @@ class OAuthLoginResponseSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField()
     data = OAuthLoginDataSerializer()
+
+
+class OnboardingDetailSerializer(serializers.Serializer):
+    """
+    Serializer for GET /accounts/auth/onboarding/ endpoint.
+    Returns current user state and required field flags.
+    """
+    full_name = serializers.CharField(help_text="User full name")
+    phone_number = serializers.CharField(allow_blank=True, help_text="User phone number")
+    address = serializers.CharField(allow_blank=True, help_text="User address")
+    profile_photo_url = serializers.URLField(allow_blank=True, allow_null=True, help_text="Profile photo URL")
+    auth_provider = serializers.CharField(help_text="Authentication provider: 'local', 'google', or 'facebook'")
+    email = serializers.EmailField(allow_blank=True, allow_null=True, help_text="User email")
+    
+    # Required field flags
+    full_name_required = serializers.BooleanField(help_text="Is full_name required")
+    phone_required = serializers.BooleanField(help_text="Is phone_number required")
+    address_required = serializers.BooleanField(help_text="Is address required")
+    avatar_required = serializers.BooleanField(help_text="Is avatar/profile_photo required")
+    
+    # Optional password flag for OAuth users with email
+    can_set_password = serializers.BooleanField(help_text="Can user set password (OAuth + email)")
+
+
+class OnboardingUpdateSerializer(serializers.Serializer):
+    """
+    Serializer for PATCH /accounts/auth/onboarding/ endpoint.
+    Accepts optional updates to onboarding fields.
+    All fields are optional - frontend sends only what changed.
+    Marks onboarding_complete=True on successful update.
+    """
+    full_name = serializers.CharField(max_length=100, required=False, allow_blank=True, help_text="User full name")
+    phone_number = serializers.CharField(max_length=15, required=False, allow_blank=True, help_text="User phone number")
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True, help_text="User address")
+    avatar = serializers.FileField(required=False, help_text="Profile photo file (max 5MB)")
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True, help_text="Password for local auth (only valid for OAuth users with email)")
+    
+    def validate_avatar(self, value):
+        """Validate avatar file size."""
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError('File too large. Size should not exceed 5 MiB.')
+        return value
+    
+    def validate(self, attrs):
+        """Validate password field usage."""
+        password = attrs.get('password')
+        request = self.context.get('request')
+        user = request.user if request else None
+        
+        if password:
+            # Password can only be set by OAuth users with email
+            if not user or user.auth_provider == 'local':
+                raise serializers.ValidationError(
+                    {'password': 'Password can only be set for OAuth users with email.'}
+                )
+            if not user.email:
+                raise serializers.ValidationError(
+                    {'password': 'User must have email to set password.'}
+                )
+            
+            # Validate password strength
+            from django.contrib.auth.password_validation import validate_password
+            from django.core.exceptions import ValidationError
+            try:
+                validate_password(password)
+            except ValidationError as e:
+                raise serializers.ValidationError({'password': e.messages})
+        
+        return attrs
+    
+    def create(self, validated_data):
+        """Update user fields and mark onboarding as complete."""
+        import threading
+        from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
+        
+        request = self.context.get('request')
+        user = request.user
+        
+        # Extract fields
+        full_name = validated_data.get('full_name')
+        phone_number = validated_data.get('phone_number')
+        address = validated_data.get('address')
+        avatar = validated_data.get('avatar')
+        password = validated_data.get('password')
+        
+        # Update fields if provided
+        update_fields = []
+        
+        if full_name is not None:
+            user.full_name = full_name
+            update_fields.append('full_name')
+        
+        if phone_number is not None:
+            user.phone_number = phone_number
+            update_fields.append('phone_number')
+        
+        if address is not None:
+            user.address = address
+            update_fields.append('address')
+        
+        # Handle avatar upload asynchronously
+        if avatar:
+            old_photo_url = user.profile_photo_url
+            
+            def upload_and_cleanup():
+                """Background thread: upload new avatar and cleanup old one."""
+                try:
+                    new_photo_url = upload_image_to_appwrite(avatar)
+                    # Update user with new photo URL
+                    User.objects.filter(id=user.id).update(profile_photo_url=new_photo_url)
+                    
+                    # Cleanup old image if exists
+                    if old_photo_url:
+                        delete_image_from_appwrite(old_photo_url)
+                except Exception as e:
+                    # Log error but don't block response
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"Onboarding avatar upload failed for user {user.id}: {str(e)}")
+            
+            # Spawn background thread (non-blocking)
+            thread = threading.Thread(target=upload_and_cleanup, daemon=True)
+            thread.start()
+            # Don't add to update_fields yet - will be updated by thread
+        
+        # Handle password for OAuth users
+        if password:
+            user.set_password(password)
+            update_fields.append('password')
+        
+        # Mark onboarding as complete
+        user.onboarding_complete = True
+        user.onboarding_complete_at = timezone.now()
+        update_fields.extend(['onboarding_complete', 'onboarding_complete_at'])
+        
+        # Save only updated fields
+        if update_fields:
+            user.save(update_fields=update_fields)
+        
+        return {
+            'user': user,
+            'onboarding_complete': True
+        }
+
+
+class OnboardingDataSerializer(serializers.Serializer):
+    """Response data for onboarding endpoints."""
+    user = MeSerializer()
+    onboarding_complete = serializers.BooleanField()
+
+
+class OnboardingResponseSerializer(serializers.Serializer):
+    """Success response for onboarding endpoints."""
+    success = serializers.BooleanField()
+    message = serializers.CharField()
+    data = OnboardingDataSerializer()
