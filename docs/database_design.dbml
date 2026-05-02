@@ -1,73 +1,80 @@
 // Use this code at dbdiagram.io
 
 Table USERS {
-  user_id Uuid [pk]
+  id Uuid [pk]
   email Varchar(100) [unique]
-  username Varchar(50) [unique]
-  phone_number Varchar(15)
+  username Varchar(100) [unique, null]
+  address Varchar(255) [null]
+  phone_number Varchar(15) [null]
   full_name Varchar(100)
-  password_hash Varchar(255, null)
-  role user_role
-  profile_photo_url Varchar(200)
-  auth_provider auth_provider_type
-  oauth_provider_id Varchar(100, null)
-  is_email_verified Boolean
-  is_active Boolean
+  password_hash Varchar(255) [null]
+  role user_role [default: 'user']
+  profile_photo_url Varchar(200) [null]
+  auth_provider auth_provider_type [default: 'local']
+  is_email_verified Boolean [default: false]
+  is_active Boolean [default: true]
+  onboarding_complete Boolean [default: false]
+  onboarding_complete_at Timestamp [null]
   created_at Timestamp
   updated_at Timestamp
 }
 
 Table DEVICES {
-  device_id Uuid [pk]
+  id Uuid [pk]
   user_id Uuid
-  device_name Varchar(100)
+  device_name Varchar(100) [null]
   device_type device_type_enum
-  fcm_token Varchar(255)
-  is_active Boolean
-  last_synced Timestamp
+  device_browser Varchar(100) [null]
+  device_os Varchar(100) [null]
+  device_fingerprint Varchar(32) [note: 'MD5 hash of browser|OS|device_type']
+  user_agent Text [null]
+  fcm_token Varchar(255) [null]
+  ip_address Varchar(45) [null]
+  is_active Boolean [default: true]
+  is_trusted Boolean [default: false]
+  trusted_at Timestamp [null]
+  last_seen_at Timestamp
   created_at Timestamp
+  is_deleted Boolean [default: false]
 }
 
 Table VERIFICATION_CODES {
-  code_id Uuid [pk]
+  id Uuid [pk]
   user_id Uuid [null]
   email Varchar(100)
   code_type verification_type
-  token Varchar(255)
-  code Varchar(10, null)
+  token Varchar(255) [unique]
+  code Varchar(10) [null]
   expires_at Timestamp
   used_at Timestamp [null]
   created_at Timestamp
 }
 
-Table LOGIN_SESSIONS {
-  session_id Uuid [pk]
+Table SESSIONS {
+  id Uuid [pk]
   user_id Uuid
-  device_info Varchar(255)
-  ip_address Varchar(45)
-  last_active Timestamp
+  device_id Uuid [null]
+  refresh_token_hash Varchar(255) [unique, note: 'SHA256 hash of refresh token']
+  refresh_token_expires_at Timestamp
+  status session_status_enum [default: 'active']
+  revoke_reason revoke_reason_enum [null]
+  location Json [null, note: 'Location data: city, country, latitude, longitude, etc.']
+  status_changed_at Timestamp [null]
+  last_activity Timestamp
   created_at Timestamp
-}
-
-Table JWT_TOKENS {
-  token_id Uuid [pk]
-  user_id Uuid
-  token_hash Varchar(255)
-  expires_at Timestamp
-  created_at Timestamp
-  revoked_at Timestamp [null]
 }
 
 Table OAUTH_ACCOUNTS {
-  oauth_id Uuid [pk]
+  id Uuid [pk]
   user_id Uuid
   provider oauth_provider_enum
   provider_user_id Varchar(100)
-  access_token Text [null]
-  refresh_token Text [null]
-  token_expires_at Timestamp [null]
   created_at Timestamp
   updated_at Timestamp
+
+  indexes {
+    (provider, provider_user_id) [unique]
+  }
 }
 
 // Enums
@@ -86,6 +93,7 @@ Enum device_type_enum {
   mobile
   tablet
   desktop
+  unknown
 }
 
 Enum verification_type {
@@ -94,17 +102,31 @@ Enum verification_type {
   oauth_email_link
 }
 
+Enum session_status_enum {
+  active
+  expired
+  revoked
+}
+
+Enum revoke_reason_enum {
+  user_logout
+  user_logout_all
+  token_expired
+  admin_revoke
+  security_issue
+}
+
 Enum oauth_provider_enum {
   google
   facebook
 }
 
 // Relationships
-Ref: DEVICES.user_id > USERS.user_id
-Ref: VERIFICATION_CODES.user_id > USERS.user_id
-Ref: LOGIN_SESSIONS.user_id > USERS.user_id
-Ref: JWT_TOKENS.user_id > USERS.user_id
-Ref: OAUTH_ACCOUNTS.user_id > USERS.user_id
+Ref: DEVICES.user_id > USERS.id
+Ref: VERIFICATION_CODES.user_id > USERS.id
+Ref: SESSIONS.user_id > USERS.id
+Ref: SESSIONS.device_id > DEVICES.id
+Ref: OAUTH_ACCOUNTS.user_id > USERS.id
 
 
 
@@ -211,7 +233,7 @@ Enum slot_state_enum {
 }
 
 // Relationships
-Ref: FUTSALS.owner_id > USERS.user_id // Linking to the Users table from previous set
+Ref: FUTSALS.owner_id > USERS.id // Linking to the Users table from previous set
 Ref: FUTSAL_IMAGES.futsal_id > FUTSALS.futsal_id
 Ref: CLOSURES.futsal_id > FUTSALS.futsal_id
 Ref: WEEKLY_SCHEDULE.futsal_id > FUTSALS.futsal_id
@@ -361,24 +383,24 @@ Enum webhook_type_enum {
 // --- RELATIONSHIPS ---
 
 // Bookings & Payments
-Ref: BOOKINGS.customer_id > USERS.user_id
+Ref: BOOKINGS.customer_id > USERS.id
 Ref: BOOKINGS.futsal_id > FUTSALS.futsal_id
 Ref: BOOKINGS.slot_id > SLOT_INSTANCES.slot_id
 Ref: PAYMENTS.booking_id > BOOKINGS.booking_id
-Ref: PAYMENTS.verified_by > USERS.user_id
+Ref: PAYMENTS.verified_by > USERS.id
 
 // Reviews & Feedback
 Ref: REVIEWS.futsal_id > FUTSALS.futsal_id
-Ref: REVIEWS.customer_id > USERS.user_id
+Ref: REVIEWS.customer_id > USERS.id
 Ref: REVIEWS.booking_id > BOOKINGS.booking_id
 
 // Notifications & Logs
-Ref: NOTIFICATIONS.user_id > USERS.user_id
-Ref: AUDIT_LOGS.performed_by > USERS.user_id
+Ref: NOTIFICATIONS.user_id > USERS.id
+Ref: AUDIT_LOGS.performed_by > USERS.id
 
 // Chat System
 Ref: BOOKING_CHATS.booking_id > BOOKINGS.booking_id
-Ref: BOOKING_CHATS.customer_id > USERS.user_id
-Ref: BOOKING_CHATS.owner_id > USERS.user_id
+Ref: BOOKING_CHATS.customer_id > USERS.id
+Ref: BOOKING_CHATS.owner_id > USERS.id
 Ref: CHAT_MESSAGES.chat_id > BOOKING_CHATS.chat_id
-Ref: CHAT_MESSAGES.sender_id > USERS.user_id
+Ref: CHAT_MESSAGES.sender_id > USERS.id
