@@ -23,7 +23,7 @@ class User(AbstractUser):
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(unique=True, null=True, blank=True)
+    email = models.EmailField(unique=True, null=True, blank=True, default=None)
     username = models.CharField(max_length=100, unique=True, null=True, blank=True, help_text="Optional username for login. Can be set by user or auto-generated from email (for local) or OAuth provider (for Google/Facebook)")
     address = models.CharField(max_length=255, blank=True, null=True)
     phone_number = models.CharField(max_length=15, blank=True, null=True)

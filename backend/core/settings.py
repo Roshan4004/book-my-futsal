@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'accounts',
+    'futsal',
     'drf_spectacular'
 ]
 
@@ -161,7 +162,12 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_SETTINGS': {
         'persistAuthorization': True,
     },
-    'COMPONENT_SPLIT_REQUEST': True
+    'COMPONENT_SPLIT_REQUEST': True,
+    'ENUM_NAME_OVERRIDES': {
+        'ApplicationStatusEnum': 'futsal.models.OwnerApplication.STATUS_CHOICES',
+        'PublishStatusEnum': 'futsal.models.Futsal.PUBLISH_STATUS_CHOICES',
+        'SessionStatusEnum': 'accounts.models.Session.STATUS_CHOICES',
+    },
 }
 
 CORS_ALLOWED_ORIGINS = ["https://localhost:5173"]
