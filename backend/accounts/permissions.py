@@ -30,6 +30,16 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
         return request.user and request.user.is_authenticated and request.user.role == 'owner'
 
 
+class IsAdminUser(permissions.BasePermission):
+    """
+    Allow access only to superusers (Django's is_superuser).
+    Used for admin-level API endpoints without needing a custom 'admin' role.
+    """
+    
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated and request.user.is_superuser
+
+
 class IsAuthenticatedUser(permissions.BasePermission):
     """
     Simple authenticated check - any authenticated user.
