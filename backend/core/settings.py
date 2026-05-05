@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'accounts',
     'futsal',
+    'slots_booking',
     'drf_spectacular'
 ]
 
@@ -167,6 +168,7 @@ SPECTACULAR_SETTINGS = {
         'ApplicationStatusEnum': 'futsal.models.OwnerApplication.STATUS_CHOICES',
         'PublishStatusEnum': 'futsal.models.Futsal.PUBLISH_STATUS_CHOICES',
         'SessionStatusEnum': 'accounts.models.Session.STATUS_CHOICES',
+        'SlotStateEnum': 'slots_booking.models.SlotInstance.SLOT_STATES',
     },
 }
 
