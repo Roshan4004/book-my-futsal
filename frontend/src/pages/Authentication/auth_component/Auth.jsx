@@ -3,36 +3,45 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import logo from "../../../assets/logo.jpeg";
 
-const Auth = ({ type }) => {
-  const [data, setData] = useState({  
-    username: "",
+
+
+const Auth = ({ type, onClick }) => {
+
+  const [data, setData] = useState({  // useState is a hook which is used to save and manage the state of the form data in the Auth component it initializes the data state with an object containing empty values for username contact email password and profileImage which will be updated as the user fills out the form.
+    username: "",                     // the form credentials are stored in data object , so here the data is object and setData is a function which is used to update the data object feilds value  whenever there is a change in any of the form fields. 
     contact: "",
     email: "",
     password: "",
     profileImage: null,
   });
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+
+  //this function is called whenever there is a change in any of the form fields it updates the corresponding value in the data state object using the setData function. For the profile image field it also creates a preview URL for the selected image and sets it as the source of an img element to provide instant feedback to the user about their selection.
+  const handleChange = (e) => {  //e is the event object which is passed to the handleChange function and it has object feilds name and value which are the name and value of the form field which are being updated
+    const { name, value } = e.target; //e.target is the form field which triggered the change event and it contains the name and value of that field we deconstract it to get the name and value seperately like e.target.name and e.target.value
     if (name === "profileImage") {
       setData({ ...data, profileImage: e.target.files[0] });
     } else {
-      setData({ ...data, [name]: value });
+      setData({ ...data, [name]: value }); //update the feild values like e.target.name=e.target.value like name can be something like email and value can be something like samit1200408@gmail.com
       console.log(data);
     }
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault(); 
+
+  //this function is called when the form is submitted it prevents the default form submission behavior and calls the onClick function passed as a prop with the form data which can be used to perform login or registration based on the type prop.
+  const handleSubmit = (e) => {   
+    e.preventDefault(); //this basially prevents the default form submission behavior which would cause a page reload and allows us to handle the form data in our own way using JavaScript.
     console.log("Form Data:", data);
+    onClick(data); // Call the onClick function passed as a prop along with the form data when the form is submitted this can be login or register depending on the type prop(register or login)
+    
   }
 
 
 
 
 
-
-
+//below in every feild we have used onChange event handler to call the handleChange function whenever there is a change in any of the form fields . then the handleChnage function will update the value of the corresponding feild in the data state object and for profile image it will also create a preview of the selected image and set it as the source of an img element to provide instant feedback to the user about their selection.
+// and for submission On form submission we have used onSubmit event handler to call the handleSubmit function which will prevent the default form submission behavior and call the onClick function passed as a prop with the form data which can be used to perform login or registration based on the type prop.
 
   return (
     <div className="min-h-screen flex items-center justify-center ">
