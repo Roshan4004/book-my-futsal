@@ -4,10 +4,10 @@ import Footer from "../components/Footer";
 const Layout = ({ children }) => {
   return (
     <>
-      <Navbar />
+      <Navbar className="mb-0" />
 
       {/* GREEN PAGE BACKGROUND (STARTS AFTER NAVBAR, ENDS BEFORE FOOTER) */}
-      <main className="pt-16 bg-[#D9FCE5] min-h-[calc(100vh-4rem)] flex items-center justify-center pb-24">
+      <main className="bg-[#D9FCE5] min-h-[calc(100vh-4rem)] flex items-center justify-center pt-0 pb-24">
         {children}
       </main>
 

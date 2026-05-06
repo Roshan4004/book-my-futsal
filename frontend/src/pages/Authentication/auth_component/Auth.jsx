@@ -1,8 +1,39 @@
 import React from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import logo from "../../../assets/logo.jpeg";
 
-const Auth = ({ type = "Register" }) => {
+const Auth = ({ type }) => {
+  const [data, setData] = useState({  
+    username: "",
+    contact: "",
+    email: "",
+    password: "",
+    profileImage: null,
+  });
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    if (name === "profileImage") {
+      setData({ ...data, profileImage: e.target.files[0] });
+    } else {
+      setData({ ...data, [name]: value });
+      console.log(data);
+    }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault(); 
+    console.log("Form Data:", data);
+  }
+
+
+
+
+
+
+
+
   return (
     <div className="min-h-screen flex items-center justify-center ">
       <div className="relative w-full max-w-5xl">
@@ -43,9 +74,8 @@ const Auth = ({ type = "Register" }) => {
           </div>
 
           {/* RIGHT FORM PANEL */}
-          <div
-            className="relative p-8 sm:p-14 bg-gradient-to-br from-white via-green-50 to-green-100 min-h-[650px]"
-          >
+          <div className="relative p-8 sm:p-14 bg-gradient-to-br from-white via-green-50 to-green-100 min-h-[650px]">
+            
             {/* MOBILE LOGO */}
             <div className="md:hidden flex items-center gap-4 mb-8">
               <div className="h-20 w-20 bg-white rounded-2xl p-3 shadow-xl">
@@ -72,24 +102,29 @@ const Auth = ({ type = "Register" }) => {
               </p>
             </div>
 
-            <form className="space-y-7 max-w-md">
+            <form className="space-y-7 max-w-md" onSubmit={handleSubmit}>
               {type === "REGISTER" && (
                 <div className="space-y-8">
                   
                   {/* PROFILE IMAGE UPLOAD */}
                   <div className="flex justify-center">
                     <input
+                      name="profileImage"
+                
                       type="file"
                       accept="image/*"
                       id="profileImage"
                       className="hidden"
+
                       onChange={(e) => {
                         const file = e.target.files[0];
                         if (file) {
                           const preview = URL.createObjectURL(file);
                           document.getElementById("profilePreview").src = preview;
                         }
+                        handleChange(e); // also update state
                       }}
+                    required
                     />
                     <label
                       htmlFor="profileImage"
@@ -108,10 +143,13 @@ const Auth = ({ type = "Register" }) => {
                   {/* USERNAME */}
                   <div className="relative">
                     <input
+                    name= "username"
                       id="username"
+                      onChange={handleChange}
                       type="text"
                       placeholder=" "
                       className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                    required
                     />
                     <label
                       htmlFor="username"
@@ -124,10 +162,13 @@ const Auth = ({ type = "Register" }) => {
                   {/* CONTACT */}
                   <div className="relative">
                     <input
+                      name="contact"
                       id="contact"
+                      onChange={handleChange}
                       type="text"
                       placeholder=" "
                       className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                      required
                     />
                     <label
                       htmlFor="contact"
@@ -142,10 +183,13 @@ const Auth = ({ type = "Register" }) => {
               {/* EMAIL */}
               <div className="relative">
                 <input
+                  name="email"
+                  onChange={handleChange}
                   id="email"
                   type="email"
                   placeholder=" "
                   className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                  required
                 />
                 <label
                   htmlFor="email"
@@ -158,10 +202,13 @@ const Auth = ({ type = "Register" }) => {
               {/* PASSWORD */}
               <div className="relative">
                 <input
+                  name="password"
+                  onChange={handleChange}
                   id="password"
                   type="password"
                   placeholder=" "
                   className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                  required
                 />
                 <label
                   htmlFor="password"
@@ -178,6 +225,44 @@ const Auth = ({ type = "Register" }) => {
               >
                 {type === "LOGIN" ? "Login" : "Register"}
               </button>
+
+              {/* OAUTH BUTTONS — LOGIN ONLY */}
+              {type === "LOGIN" && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 h-px bg-green-200" />
+                    <span className="text-xs text-gray-400 whitespace-nowrap">or continue with</span>
+                    <div className="flex-1 h-px bg-green-200" />
+                  </div>
+
+                  <div className="flex gap-3">
+                    {/* Google */}
+                    <button
+                      type="button"
+                      className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border border-green-300 bg-white/80 hover:bg-green-50 transition-all text-sm font-semibold text-gray-700"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.716v2.258h2.908C16.658 14.013 17.64 11.706 17.64 9.2z" fill="#4285F4"/>
+                        <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z" fill="#34A853"/>
+                        <path d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
+                        <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
+                      </svg>
+                      Google
+                    </button>
+
+                    {/* Facebook */}
+                    <button
+                      type="button"
+                      className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#1565d8] transition-all text-sm font-semibold text-white"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M24 12.073C24 5.404 18.627 0 12 0S0 5.404 0 12.073C0 18.1 4.388 23.095 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.095 24 18.1 24 12.073z" fill="white"/>
+                      </svg>
+                      Facebook
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {type === "LOGIN" ? (
                 <p className="text-center text-sm text-gray-600">
@@ -203,4 +288,3 @@ const Auth = ({ type = "Register" }) => {
 };
 
 export default Auth;
-

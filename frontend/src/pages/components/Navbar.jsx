@@ -14,7 +14,7 @@ const Navbar = () => {
         <div className="flex h-16 items-center justify-between">
 
           {/* LEFT: LOGO */}
-          <Link to="/" className="flex items-center gap-3">
+          <Link to="/Register" className="flex items-center gap-3">
             <div className="h-10 w-10 bg-white rounded-xl p-1.5 shadow-md">
               <img
                 src={logo}
@@ -43,17 +43,17 @@ const Navbar = () => {
           {/* RIGHT: ACTIONS */}
           <div className="flex items-center gap-4">
             <Link
-              to="/login"
+              to="/register-venue"
               className="hidden sm:inline-block px-4 py-2 rounded-xl text-green-700 font-semibold hover:bg-green-50 transition"
             >
-              Login
+              Register Venue
             </Link>
 
             <Link
-              to="/register"
+              to="/logout"
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-green-600 to-green-700 text-white font-semibold shadow-md hover:shadow-lg transition-colors duration-200 hover:from-indigo-600 hover:to-indigo-600"
             >
-              Register
+              Logout
             </Link>
 
             {/* MOBILE MENU ICON */}
