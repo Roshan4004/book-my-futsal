@@ -2,10 +2,12 @@ import React from 'react';
 import { Link } from "react-router-dom";
 import logo from '../../assets/logo.jpeg';
 import { useAuth } from '../../hooks/useAuth';
+import { getUser } from '../../store/authStore';
 
 
 const Navbar = () => {
   const { logout } = useAuth();
+  const user = getUser();
   const menu_array = ["Home", "Courts", "About", "Contact"];
 
   return (
@@ -44,12 +46,14 @@ const Navbar = () => {
 
           {/* RIGHT: ACTIONS */}
           <div className="flex items-center gap-4">
-            <Link
-              to="/register-venue"
-              className="hidden sm:inline-block px-4 py-2 rounded-xl text-green-700 font-semibold hover:bg-green-50 transition"
-            >
-              Register Venue
-            </Link>
+            {user?.role !== 'owner' && (
+              <Link
+                to="/register-venue"
+                className="hidden sm:inline-block px-4 py-2 rounded-xl text-green-700 font-semibold hover:bg-green-50 transition"
+              >
+                List Your Venue
+              </Link>
+            )}
 
             <button
               onClick={logout}

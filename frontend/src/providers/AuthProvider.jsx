@@ -11,6 +11,7 @@
  */
 
 import React, { createContext, useContext, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE_URL } from '../config/api';
 import {
@@ -47,6 +48,8 @@ function getRefreshIntervalMs() {
 
 export function AuthProvider({ children }) {
   const timerRef = useRef(null);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   /**
    * Attempt a silent token refresh.
@@ -62,7 +65,7 @@ export function AuthProvider({ children }) {
     // Skip doomed call if refresh token is expired client-side
     if (isRefreshExpired()) {
       clearAuth();
-      window.location.href = '/login';
+      navigate('/login', { replace: true });
       return false;
     }
 
@@ -85,10 +88,10 @@ export function AuthProvider({ children }) {
       throw new Error('Refresh not successful');
     } catch {
       clearAuth();
-      window.location.href = '/login';
+      navigate('/login', { replace: true });
       return false;
     }
-  }, []);
+  }, [navigate]);
 
   /**
    * Start the proactive refresh timer.
@@ -125,9 +128,8 @@ export function AuthProvider({ children }) {
     if (!checkAuth()) return;
 
     // Pages that handle their own auth flow — don't redirect on failure
-    const path = window.location.pathname;
     const skipRedirectPaths = ['/login', '/register', '/verify-email'];
-    const shouldSkipRedirect = skipRedirectPaths.some((p) => path.startsWith(p));
+    const shouldSkipRedirect = skipRedirectPaths.some((p) => location.pathname.startsWith(p));
 
     const validateSession = async () => {
       try {
@@ -142,7 +144,7 @@ export function AuthProvider({ children }) {
         // → session is dead, clean up
         clearAuth();
         if (!shouldSkipRedirect) {
-          window.location.href = '/login';
+          navigate('/login', { replace: true });
         }
       }
     };
@@ -150,7 +152,9 @@ export function AuthProvider({ children }) {
     validateSession();
 
     return () => stopTimer();
-  }, [startTimer, stopTimer]);
+    // Only run on mount — NOT on every location change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Listen for auth changes (login/logout) from other tabs ──────────────────
   useEffect(() => {
@@ -160,14 +164,14 @@ export function AuthProvider({ children }) {
           startTimer();  // Another tab logged in
         } else {
           stopTimer();   // Another tab logged out
-          window.location.href = '/login';
+          navigate('/login', { replace: true });
         }
       }
     };
 
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
-  }, [startTimer, stopTimer]);
+  }, [startTimer, stopTimer, navigate]);
 
   const value = {
     startTimer,
