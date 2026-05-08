@@ -187,15 +187,18 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
     def register(self, request):
         """
-        Register new user account.
+        Register new user account with auto-login.
         
         Process:
         1. Validate registration data (email, username, password, full_name, phone_number)
         2. Create user with is_email_verified=False
         3. Generate and send verification email (async, non-blocking)
-        4. Return user data with requires_email_verification=True flag
+        4. Auto-login: create session + JWT tokens
+        5. Return user data + tokens (same structure as login)
         
-        Frontend must show email verification page when requires_email_verification=True.
+        Frontend uses the tokens for:
+        - Authenticated avatar upload
+        - Code-based email verification
         """
         
         serializer = RegisterSerializer(data=request.data, context={'request': request})
@@ -214,12 +217,27 @@ class AuthViewSet(viewsets.ViewSet):
         
         result = serializer.save()
         user = result['user']
-        requires_email_verification = result['requires_email_verification']
+        
+        # Auto-login: create session and tokens using shared helper
+        from ..utilities.auth_helper import create_session_and_tokens
+        login_result = create_session_and_tokens(user, request)
+        
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800
         
         return Response(
             {
                 'success': True,
-                'message': 'Registration successful. Please verify your email to access the app.',
+                'message': 'Registration successful. Please verify your email.',
                 'data': {
                     'user': {
                         'id': str(user.id),
@@ -231,9 +249,18 @@ class AuthViewSet(viewsets.ViewSet):
                         'is_email_verified': user.is_email_verified,
                         'auth_provider': user.auth_provider,
                         'profile_photo_url': user.profile_photo_url,
+                        'is_onboarding_required': not user.onboarding_complete,
+                        'requires_email_verification': True,
                         'created_at': user.created_at.isoformat(),
                     },
-                    'requires_email_verification': requires_email_verification
+                    'tokens': {
+                        'access': login_result['access_token'],
+                        'refresh': login_result['refresh_token'],
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
+                        'token_type': 'Bearer'
+                    },
+                    'session_id': str(login_result['session'].id)
                 }
             },
             status=status.HTTP_200_OK

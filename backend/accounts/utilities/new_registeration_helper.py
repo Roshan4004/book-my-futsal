@@ -33,8 +33,8 @@ def send_verification_email_async(email, username, verification_code, user_id=No
                 frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
                 
                 # Build verification link
-                verification_link = f"{frontend_url}/verify-email?token={verification_code.token}"
-                
+                verification_link = f"{frontend_url}verify-email?token={verification_code.token}"
+                print(f"verification_link: {verification_link}")
                 # Build context with only custom vars needed for this email
                 context = {
                     'username': username,

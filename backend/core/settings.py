@@ -178,6 +178,8 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
 
 CORS_ALLOW_CREDENTIALS = True
 
+FRONTEND_URL = getenv('FRONTEND_URL', 'http://localhost:5173')
+
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
