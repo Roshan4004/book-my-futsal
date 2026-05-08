@@ -163,14 +163,31 @@ class AuthViewSet(viewsets.ViewSet):
         
         result = serializer.save()
         
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800
+        
         return Response(
             {
                 'success': True,
                 'message': 'OAuth login successful',
                 'data': {
                     'user': MeSerializer(result['user']).data,
-                    'access_token': result['access_token'],
-                    'refresh_token': result['refresh_token'],
+                    'tokens': {
+                        'access': result['access_token'],
+                        'refresh': result['refresh_token'],
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
+                        'token_type': 'Bearer'
+                    },
                     'session_id': result['session_id'],
                     'is_new_user': result['is_new_user'],
                 }
