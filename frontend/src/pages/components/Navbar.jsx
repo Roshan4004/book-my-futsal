@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import logo from '../../assets/logo.jpeg';
 import { useAuth } from '../../hooks/useAuth';
 import { getUser } from '../../store/authStore';
+import NotificationPanel from './NotificationPanel';
 
 
 const Navbar = () => {
@@ -45,7 +46,7 @@ const Navbar = () => {
           </div>
 
           {/* RIGHT: ACTIONS */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             {user?.role !== 'owner' && (
               <Link
                 to="/register-venue"
@@ -54,6 +55,9 @@ const Navbar = () => {
                 List Your Venue
               </Link>
             )}
+
+            {/* Notification Bell */}
+            <NotificationPanel />
 
             <button
               onClick={logout}

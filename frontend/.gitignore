@@ -28,3 +28,4 @@ dist-ssr
 *.sw?
 
 .vite
+firebase_web_config.json
