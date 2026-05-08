@@ -77,7 +77,7 @@ api.interceptors.response.use(
     }
 
     // Don't retry auth endpoints — their 401s are expected (wrong credentials, expired tokens)
-    const authPaths = ['/accounts/auth/login/', '/accounts/auth/register/', '/accounts/auth/refresh/'];
+    const authPaths = ['/accounts/auth/login/', '/accounts/auth/register/', '/accounts/auth/refresh/', '/accounts/auth/oauth_login/'];
     if (authPaths.some((p) => originalRequest.url?.includes(p))) {
       return Promise.reject(error);
     }

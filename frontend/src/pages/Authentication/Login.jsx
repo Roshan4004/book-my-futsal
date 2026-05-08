@@ -4,6 +4,7 @@ import api from '../../services/api';
 import { saveAuth, getAccessToken, getRefreshToken, getUser } from '../../store/authStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useAuthContext } from '../../providers/AuthProvider';
+import { renderGoogleButton, initFacebookSDK, triggerFacebookLogin } from '../../services/oauthService';
 import Auth from './auth_component/Auth';
 
 const Login = () => {
@@ -59,6 +60,78 @@ const Login = () => {
     checkExistingSession();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ─── Initialize OAuth SDKs ──────────────────────────────────────────────────
+
+  useEffect(() => {
+    // Google: render real button into the invisible overlay container
+    // Small delay to ensure the DOM container exists after Auth renders
+    const timer = setTimeout(() => {
+      renderGoogleButton('google-signin-container', handleOAuthSuccess);
+    }, 100);
+
+    // Facebook: initialize SDK
+    initFacebookSDK();
+
+    return () => clearTimeout(timer);
+  }, [checking]); // Re-run after checking completes (Auth mounts)
+
+  // ─── OAuth handlers ─────────────────────────────────────────────────────────
+
+  /**
+   * Called when Google/Facebook returns a token.
+   * Sends it to the backend, saves auth, and redirects.
+   */
+  const handleOAuthSuccess = async (token, provider) => {
+    setError(null);
+    setLoading(true);
+
+    try {
+      const response = await api.post('/accounts/auth/oauth_login/', {
+        token,
+        provider,
+      });
+
+      if (response.data?.success) {
+        const { user, tokens, session_id } = response.data.data;
+
+        // Save auth (same format as regular login now)
+        saveAuth({ user, tokens, session_id });
+
+        // Start the proactive refresh timer
+        startTimer();
+
+        // Redirect (handles onboarding, email verification, role-based)
+        redirectAfterLogin(user);
+      } else {
+        setError(response.data?.message || 'OAuth login failed.');
+      }
+    } catch (err) {
+      const errorData = err?.response?.data;
+
+      // Handle 409 Conflict (email already linked to another provider)
+      if (err?.response?.status === 409) {
+        setError(errorData?.message || 'This email is already linked to another account.');
+      } else if (errorData?.message) {
+        setError(errorData.message);
+      } else {
+        setError('OAuth login failed. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Facebook button click → trigger FB.login popup */
+  const handleFacebookClick = () => {
+    setError(null);
+    triggerFacebookLogin(
+      handleOAuthSuccess,
+      (errorMsg) => setError(errorMsg)
+    );
+  };
+
+  // ─── Regular login ──────────────────────────────────────────────────────────
 
   /**
    * Called by <Auth> on form submit.
@@ -135,6 +208,7 @@ const Login = () => {
       onClick={handleLogin}
       error={error}
       loading={loading}
+      onFacebookClick={handleFacebookClick}
     />
   );
 };
