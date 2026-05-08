@@ -2,6 +2,7 @@ import React from 'react'
 import Auth from './auth_component/Auth'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { apiUrl } from '../../config/api'
 
 
 const Register = () => {
@@ -9,7 +10,7 @@ const Register = () => {
 
   const handleRegister= async (data) => {
     try{
-      const response= await axios.post('http://localhost:8080/api/auth/register', data); //api hit by sending data and getting response from backend
+      const response= await axios.post(apiUrl('/api/auth/register'), data); //api hit by sending data and getting response from backend
       if (response.status === 200) {
         console.log('Registration successful:', response.data);
         // Redirect to the login page

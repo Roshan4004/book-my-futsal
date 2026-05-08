@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import Auth from './auth_component/Auth'
 import Layout from '../components/Layout'
 import axios from 'axios'
+import { apiUrl } from '../../config/api'
 
 const Login = () => {
   const navigate = useNavigate(); //used for routing
@@ -12,7 +13,7 @@ const Login = () => {
   //this function is called when the login form is submitted. it is send as a prop in the Auth component by onClick prop.
   const handleLogin = async (data) => {  //data is the form data which is passed from the Auth component when the form is submitted and it contains the values of the form fields like email and password which are used for login    
   try{
-      const response= await axios.post('http://localhost:8080/api/auth/login', data); //api hit by sending data and getting response from backend
+      const response= await axios.post(apiUrl('/api/auth/login'), data); //api hit by sending data and getting response from backend
       if (response.status === 200) {    //the response have status it is checked if it is 200 then the login is successful 
         console.log('Login successful:', response.data);
         // Store the token in localStorage or a cookie
