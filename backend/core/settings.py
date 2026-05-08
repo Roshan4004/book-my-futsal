@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'accounts',
     'futsal',
+    'slots_booking',
     'drf_spectacular'
 ]
 
@@ -146,7 +147,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'UPDATE_LAST_LOGIN': True,
     'ALGORITHM': 'HS256',
@@ -167,6 +168,9 @@ SPECTACULAR_SETTINGS = {
         'ApplicationStatusEnum': 'futsal.models.OwnerApplication.STATUS_CHOICES',
         'PublishStatusEnum': 'futsal.models.Futsal.PUBLISH_STATUS_CHOICES',
         'SessionStatusEnum': 'accounts.models.Session.STATUS_CHOICES',
+        'SlotStateEnum': 'slots_booking.models.SlotInstance.SLOT_STATES',
+        'BookingStatusEnum': 'slots_booking.models.Booking.BOOKING_STATUS',
+        'NotificationTypeEnum': 'slots_booking.models.Notification.NOTIFICATION_TYPES',
     },
 }
 

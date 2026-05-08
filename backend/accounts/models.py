@@ -89,7 +89,6 @@ class Device(models.Model):
     device_os = models.CharField(max_length=100, null=True, blank=True)
     device_fingerprint = models.CharField(max_length=32, unique=False, help_text="MD5 hash of browser|OS|device_type")
     user_agent = models.TextField(blank=True, null=True)
-    fcm_token = models.CharField(max_length=255, blank=True, null=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_trusted = models.BooleanField(default=False)

@@ -23,6 +23,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('accounts.urls')),
     path('futsal/', include('futsal.urls')),
+    path('slots/', include('slots_booking.urls')),
 
     # FOR DOCUMENTATION
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

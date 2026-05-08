@@ -200,7 +200,7 @@ class FutsalOnboardingViewSet(viewsets.ViewSet):
             return Response(
                 {
                     'success': True,
-                    'message': 'Onboarding is already complete. Your futsal is live.',
+                    'message': 'Onboarding is already complete.',
                     'data': {}
                 },
                 status=status.HTTP_200_OK
@@ -223,15 +223,96 @@ class FutsalOnboardingViewSet(viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # All good — mark as complete
+        # All good — mark onboarding as complete (but NOT yet live)
+        # Owner must separately call go-live to generate slots and become visible
         futsal.is_onboarding_complete = True
-        futsal.publish_status = 'active'
-        futsal.save(update_fields=['is_onboarding_complete', 'publish_status', 'updated_at'])
+        futsal.save(update_fields=['is_onboarding_complete', 'updated_at'])
         
         return Response(
             {
                 'success': True,
-                'message': 'Onboarding complete! Your futsal is now live and visible to customers.',
+                'message': 'Onboarding complete! You can now set up closures and go live when ready.',
+                'data': {}
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    # ─────────────────────────────────────────────────────────
+    # Go Live
+    # ─────────────────────────────────────────────────────────
+    
+    @extend_schema(
+        responses={
+            200: OnboardingCompleteResponseSerializer,
+            400: GenericErrorResponseSerializer,
+        },
+        description=(
+            "Make the futsal publicly visible and generate initial booking slots.\n\n"
+            "Prerequisites:\n"
+            "- Onboarding must be complete (POST /futsal/me/onboarding-complete/ first)\n"
+            "- Futsal must NOT already be active\n\n"
+            "What happens:\n"
+            "- publish_status → 'active'\n"
+            "- Initial 7-day slot window generated asynchronously from WeeklySchedule\n"
+            "- Futsal becomes visible to customers"
+        ),
+        tags=['Futsal Onboarding'],
+    )
+    @action(detail=False, methods=['post'], url_path='go-live', permission_classes=[IsAuthenticated, IsOwner])
+    def go_live(self, request):
+        """
+        Make futsal publicly visible + generate initial slots.
+        
+        Must be called AFTER onboarding-complete.
+        Owner can set up closures between onboarding and going live.
+        Slot generation happens asynchronously (same pattern as emails).
+        """
+        futsal = _get_owner_futsal(request.user)
+        
+        # Must complete onboarding first
+        if not futsal.is_onboarding_complete:
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Complete onboarding first before going live.',
+                    'data': {'error_reason': 'onboarding_incomplete'}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Already live?
+        if futsal.publish_status == 'active':
+            return Response(
+                {
+                    'success': True,
+                    'message': 'Your futsal is already live.',
+                    'data': {}
+                },
+                status=status.HTTP_200_OK
+            )
+        
+        # Go live
+        futsal.publish_status = 'active'
+        futsal.save(update_fields=['publish_status', 'updated_at'])
+        
+        # Generate initial slots async (7-day window)
+        import threading
+        try:
+            from slots_booking.utilities.slot_generator import generate_initial_slots
+            thread = threading.Thread(
+                target=generate_initial_slots,
+                args=(futsal,),
+                daemon=True,
+            )
+            thread.start()
+        except ImportError:
+            # slots_booking app not yet installed — skip slot generation
+            pass
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Your futsal is now live! Booking slots are being generated.',
                 'data': {}
             },
             status=status.HTTP_200_OK
