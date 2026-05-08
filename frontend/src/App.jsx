@@ -1,34 +1,81 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import './App.css'
-import Login from './pages/Authentication/Login'
-import Register from './pages/Authentication/Register'
-import Navbar from './pages/components/Navbar'
-import AboutUs from './pages/components/AboutUs'
-import Footer from './pages/components/Footer'
-import Contact from './pages/components/Contact'
-import Home from './pages/components/Home'
-import RegisterVenue from './pages/Authentication/RegisterVenue'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import './App.css';
+
+// Auth provider (proactive token refresh)
+import { AuthProvider } from './providers/AuthProvider';
+
+// Auth pages
+import Login from './pages/Authentication/Login';
+import Register from './pages/Authentication/Register';
+import RegisterVenue from './pages/Authentication/RegisterVenue';
+
+// Public layout pages
+import Navbar from './pages/components/Navbar';
+import Home from './pages/components/Home';
+import AboutUs from './pages/components/AboutUs';
+import Footer from './pages/components/Footer';
+import Contact from './pages/components/Contact';
+
+// Protected pages
+import OwnerDashboard from './pages/Owner/Dashboard';
+import Onboarding from './pages/Onboarding/Onboarding';
+
+// Route guard
+import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
-
-
   return (
-    <div>
-      <BrowserRouter>
+    <BrowserRouter>
+      <AuthProvider>
         <Routes>
-          <Route path='/home' element={<Home />} />
-          <Route path='/login' element={<Login />} />
-          <Route path='/register' element={<Register />} />
-          <Route path='/navbar' element={<Navbar />} />
-          <Route path='/about' element={<AboutUs />} />
-          <Route path='/footer' element={<Footer />} />
-          <Route path='/contact' element={<Contact />} />
-          <Route path='/register-venue' element={<RegisterVenue />} />
-          <Route path='/*' element={<div>Futsal Management App</div>} />
+          {/* ── Public routes ─────────────────────────────── */}
+          <Route path="/login"          element={<Login />} />
+          <Route path="/register"       element={<Register />} />
+          <Route path="/register-venue" element={<RegisterVenue />} />
+
+          {/* ── Customer routes (role: user) ──────────────── */}
+          <Route
+            path="/home"
+            element={
+              <ProtectedRoute allowedRoles={['user']}>
+                <Home />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* ── Owner routes (role: owner) ────────────────── */}
+          <Route
+            path="/owner/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['owner']}>
+                <OwnerDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* ── Onboarding (any authenticated user) ──────── */}
+          <Route
+            path="/onboarding"
+            element={
+              <ProtectedRoute>
+                <Onboarding />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* ── Public info pages ─────────────────────────── */}
+          <Route path="/about"   element={<AboutUs />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/navbar"  element={<Navbar />} />
+          <Route path="/footer"  element={<Footer />} />
+
+          {/* ── Default redirect ──────────────────────────── */}
+          <Route path="/"  element={<Navigate to="/home" replace />} />
+          <Route path="/*" element={<Navigate to="/login" replace />} />
         </Routes>
-      </BrowserRouter>
-    </div>
-  )
+      </AuthProvider>
+    </BrowserRouter>
+  );
 }
 
-export default App
+export default App;
