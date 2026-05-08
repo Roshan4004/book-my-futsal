@@ -7,11 +7,14 @@ import logo from "../../../assets/logo.jpeg";
 
 const Auth = ({ type, onClick, error = null, loading = false }) => {
 
-  const [data, setData] = useState({  // useState is a hook which is used to save and manage the state of the form data in the Auth component it initializes the data state with an object containing empty values for username contact email password and profileImage which will be updated as the user fills out the form.
-    username: "",                     // the form credentials are stored in data object , so here the data is object and setData is a function which is used to update the data object feilds value  whenever there is a change in any of the form fields. 
-    contact: "",
+  const [data, setData] = useState({
+    username: "",
+    full_name: "",
+    phone_number: "",
+    address: "",
     email: "",
     password: "",
+    password_confirm: "",
     profileImage: null,
   });
 
@@ -117,33 +120,54 @@ const Auth = ({ type, onClick, error = null, loading = false }) => {
                   <div className="flex justify-center">
                     <input
                       name="profileImage"
-
                       type="file"
                       accept="image/*"
                       id="profileImage"
                       className="hidden"
-
                       onChange={(e) => {
                         const file = e.target.files[0];
                         if (file) {
                           const preview = URL.createObjectURL(file);
-                          document.getElementById("profilePreview").src = preview;
+                          setData((prev) => ({ ...prev, profileImage: file, _previewUrl: preview }));
                         }
-                        handleChange(e); // also update state
                       }}
-                      required
                     />
                     <label
                       htmlFor="profileImage"
-                      className="h-40 w-40 rounded-full border-2 border-dashed border-green-400 flex flex-col items-center justify-center bg-white/70 text-green-700 text-sm font-medium cursor-pointer hover:bg-green-100 transition-all"
+                      className={`h-40 w-40 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all overflow-hidden ${
+                        data._previewUrl
+                          ? 'border-2 border-green-400 shadow-lg'
+                          : 'border-2 border-dashed border-green-400 bg-white/70 text-green-700 text-sm font-medium hover:bg-green-100'
+                      }`}
                     >
-                      <img
-                        id="profilePreview"
-                        alt=""
-                        className="h-full w-full object-cover rounded-full hidden"
-                        onLoad={(e) => e.target.classList.remove("hidden")}
-                      />
-                      Upload Photo
+                      {data._previewUrl ? (
+                        <img
+                          src={data._previewUrl}
+                          alt="Profile preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <><span>Upload Photo</span><span className="text-red-400"> *</span></>
+                      )}
+                    </label>
+                  </div>
+
+                  {/* FULL NAME */}
+                  <div className="relative">
+                    <input
+                      name="full_name"
+                      id="full_name"
+                      onChange={handleChange}
+                      type="text"
+                      placeholder=" "
+                      className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                      required
+                    />
+                    <label
+                      htmlFor="full_name"
+                      className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
+                    >
+                      Full Name <span className="text-red-400">*</span>
                     </label>
                   </div>
 
@@ -162,15 +186,35 @@ const Auth = ({ type, onClick, error = null, loading = false }) => {
                       htmlFor="username"
                       className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
                     >
-                      Username
+                      Username <span className="text-red-400">*</span>
                     </label>
                   </div>
 
-                  {/* CONTACT */}
+                  {/* PHONE NUMBER */}
                   <div className="relative">
                     <input
-                      name="contact"
-                      id="contact"
+                      name="phone_number"
+                      id="phone_number"
+                      onChange={handleChange}
+                      type="tel"
+                      maxLength={10}
+                      placeholder=" "
+                      className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                      required
+                    />
+                    <label
+                      htmlFor="phone_number"
+                      className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
+                    >
+                      Phone Number <span className="text-red-400">*</span>
+                    </label>
+                  </div>
+
+                  {/* ADDRESS */}
+                  <div className="relative">
+                    <input
+                      name="address"
+                      id="address"
                       onChange={handleChange}
                       type="text"
                       placeholder=" "
@@ -178,10 +222,10 @@ const Auth = ({ type, onClick, error = null, loading = false }) => {
                       required
                     />
                     <label
-                      htmlFor="contact"
+                      htmlFor="address"
                       className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
                     >
-                      Contact
+                      Address <span className="text-red-400">*</span>
                     </label>
                   </div>
                 </div>
@@ -202,7 +246,7 @@ const Auth = ({ type, onClick, error = null, loading = false }) => {
                   htmlFor="email"
                   className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
                 >
-                  {type === "LOGIN" ? "Email or Username" : "Email Address"}
+                  {type === "LOGIN" ? "Email or Username" : <><span>Email Address</span><span className="text-red-400"> *</span></>}
                 </label>
               </div>
 
@@ -221,9 +265,30 @@ const Auth = ({ type, onClick, error = null, loading = false }) => {
                   htmlFor="password"
                   className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
                 >
-                  Password
+                  Password {type === "REGISTER" && <span className="text-red-400">*</span>}
                 </label>
               </div>
+
+              {/* CONFIRM PASSWORD — REGISTER ONLY */}
+              {type === "REGISTER" && (
+                <div className="relative">
+                  <input
+                    name="password_confirm"
+                    onChange={handleChange}
+                    id="password_confirm"
+                    type="password"
+                    placeholder=" "
+                    className="peer w-full rounded-xl bg-white/80 px-4 py-3 border border-green-300 focus:outline-none focus:ring-2 focus:ring-green-500"
+                    required
+                  />
+                  <label
+                    htmlFor="password_confirm"
+                    className="absolute left-4 top-3 text-gray-500 text-sm bg-white px-1 transition-all peer-focus:-top-2 peer-focus:text-green-600 peer-[:not(:placeholder-shown)]:-top-2 peer-[:not(:placeholder-shown)]:text-green-600"
+                  >
+                    Confirm Password <span className="text-red-400">*</span>
+                  </label>
+                </div>
+              )}
 
               {/* INLINE ERROR MESSAGE */}
               {error && (

@@ -18,8 +18,8 @@ export function useAuth() {
   const user = getUser();
 
   /**
-   * Decide where to redirect after a successful login.
-   * Call this immediately after saveAuth().
+   * Decide where to redirect after a successful login or session check.
+   * Priority: email verification > onboarding > role-based dashboard
    */
   function redirectAfterLogin(userObj) {
     const u = userObj ?? user;
@@ -28,7 +28,13 @@ export function useAuth() {
       return;
     }
 
-    // Onboarding takes highest priority regardless of role
+    // Email verification takes highest priority
+    if (u.requires_email_verification) {
+      navigate('/verify-email', { state: { email: u.email } });
+      return;
+    }
+
+    // Onboarding next
     if (u.is_onboarding_required) {
       navigate('/onboarding');
       return;

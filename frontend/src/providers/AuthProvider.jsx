@@ -120,11 +120,34 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // ── On mount: start the timer if already authenticated ──────────────────────
+  // ── On mount: validate session against backend, then start timer ─────────────
   useEffect(() => {
-    if (checkAuth()) {
-      startTimer();
-    }
+    if (!checkAuth()) return;
+
+    // Pages that handle their own auth flow — don't redirect on failure
+    const path = window.location.pathname;
+    const skipRedirectPaths = ['/login', '/register', '/verify-email'];
+    const shouldSkipRedirect = skipRedirectPaths.some((p) => path.startsWith(p));
+
+    const validateSession = async () => {
+      try {
+        // The 401 interceptor will auto-refresh if access token is expired
+        await axios.get(`${API_BASE_URL}/accounts/auth/me/`, {
+          headers: { Authorization: `Bearer ${getAccessToken()}` },
+        });
+        // Session is valid — start the refresh timer
+        startTimer();
+      } catch {
+        // /auth/me/ failed AND refresh also failed (interceptor handles that)
+        // → session is dead, clean up
+        clearAuth();
+        if (!shouldSkipRedirect) {
+          window.location.href = '/login';
+        }
+      }
+    };
+
+    validateSession();
 
     return () => stopTimer();
   }, [startTimer, stopTimer]);

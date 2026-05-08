@@ -8,6 +8,7 @@ import { AuthProvider } from './providers/AuthProvider';
 import Login from './pages/Authentication/Login';
 import Register from './pages/Authentication/Register';
 import RegisterVenue from './pages/Authentication/RegisterVenue';
+import VerifyEmail from './pages/Authentication/VerifyEmail';
 
 // Public layout pages
 import Navbar from './pages/components/Navbar';
@@ -29,9 +30,10 @@ function App() {
       <AuthProvider>
         <Routes>
           {/* ── Public routes ─────────────────────────────── */}
-          <Route path="/login"          element={<Login />} />
-          <Route path="/register"       element={<Register />} />
-          <Route path="/register-venue" element={<RegisterVenue />} />
+          <Route path="/login"               element={<Login />} />
+          <Route path="/register"            element={<Register />} />
+          <Route path="/register-venue"      element={<RegisterVenue />} />
+          <Route path="/verify-email"        element={<VerifyEmail />} />
 
           {/* ── Customer routes (role: user) ──────────────── */}
           <Route
