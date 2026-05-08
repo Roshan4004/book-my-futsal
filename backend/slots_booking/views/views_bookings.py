@@ -1,0 +1,395 @@
+from django.shortcuts import get_object_or_404
+from rest_framework import viewsets, permissions, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes, extend_schema_view
+
+from slots_booking.models import Booking
+from slots_booking.serializers.booking_serializers import (
+    BookingDetailSerializer, BookingListSerializer, BookingCreateSerializer,
+    ManualBookingCreateSerializer, PaymentRequestSerializer, PaymentSubmitSerializer,
+    BookingRejectSerializer, CustomerCancelSerializer, BookingDetailResponseSerializer,
+    BookingListResponseSerializer
+)
+from slots_booking.utilities.booking_helpers import (
+    create_booking_atomic, create_manual_booking, cancel_booking,
+    accept_booking, request_payment, verify_payment, reject_booking,
+    check_and_expire_booking
+)
+from slots_booking.models import PaymentRecord
+
+
+@extend_schema_view(
+    create=extend_schema(tags=['Bookings (Customer)']),
+    my_bookings=extend_schema(tags=['Bookings (Customer)']),
+    retrieve=extend_schema(tags=['Bookings (Customer)']),
+    cancel=extend_schema(tags=['Bookings (Customer)']),
+    submit_payment=extend_schema(tags=['Bookings (Customer)']),
+)
+class CustomerBookingViewSet(viewsets.GenericViewSet):
+    """
+    API for customers to create, list, cancel, and submit payments for their bookings.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = BookingDetailSerializer
+    queryset = Booking.objects.none()
+    
+    def get_queryset(self):
+        # We only return bookings for the logged-in customer.
+        # This prevents customers from seeing other users' bookings.
+        return Booking.objects.filter(customer=self.request.user).select_related(
+            'slot', 'futsal', 'payment_record'
+        )
+    
+    @extend_schema(
+        summary="Create a booking",
+        description="Books an open slot. Atomically checks availability and locks it.",
+        request=BookingCreateSerializer,
+        responses={201: BookingDetailResponseSerializer}
+    )
+    def create(self, request):
+        """Book an open slot."""
+        serializer = BookingCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        booking = create_booking_atomic(
+            customer=request.user,
+            slot_id=serializer.validated_data['slot_id']
+        )
+        
+        return Response({
+            'success': True,
+            'message': 'Booking created successfully.',
+            'data': BookingDetailSerializer(booking).data
+        }, status=status.HTTP_201_CREATED)
+    
+    @extend_schema(
+        summary="List my bookings",
+        description="Lists all bookings made by the current user.",
+        responses={200: BookingListResponseSerializer}
+    )
+    @action(detail=False, methods=['get'], url_path='my-bookings')
+    def my_bookings(self, request):
+        """List current user's bookings."""
+        queryset = self.get_queryset()
+        
+        # Apply lazy expiry check on payment_requested bookings
+        for booking in queryset:
+            check_and_expire_booking(booking)
+            
+        # Re-fetch the queryset to get updated statuses
+        queryset = self.get_queryset()
+        
+        # We can optionally add filtering by status here
+        status_filter = request.query_params.get('status')
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+            
+        bookings = BookingListSerializer(queryset, many=True).data
+        
+        return Response({
+            'success': True,
+            'message': 'Bookings fetched successfully.',
+            'data': {
+                'bookings': bookings,
+                'total': len(bookings)
+            }
+        })
+        
+    @extend_schema(
+        summary="Get booking details",
+        description="Get full details of a specific booking including payment info.",
+        responses={200: BookingDetailResponseSerializer}
+    )
+    def retrieve(self, request, pk=None):
+        """Get details of a specific booking."""
+        booking = self.get_object()
+        check_and_expire_booking(booking)
+        booking.refresh_from_db()
+        
+        return Response({
+            'success': True,
+            'message': 'Booking details fetched.',
+            'data': BookingDetailSerializer(booking).data
+        })
+        
+    @extend_schema(
+        summary="Cancel my booking",
+        description="Cancel a booking if it is in pending state.",
+        request=CustomerCancelSerializer,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['post'])
+    def cancel(self, request, pk=None):
+        """Cancel a pending booking."""
+        booking = self.get_object()
+        
+        if booking.status != 'pending':
+            return Response({
+                'success': False,
+                'message': f'Cannot cancel a booking that is already {booking.status}.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        serializer = CustomerCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        cancel_booking(
+            booking=booking,
+            cancelled_by='customer',
+            reason=serializer.validated_data.get('reason', '')
+        )
+        
+        return Response({
+            'success': True,
+            'message': 'Booking cancelled successfully.',
+            'data': BookingDetailSerializer(booking).data
+        })
+        
+    @extend_schema(
+        summary="Submit payment proof",
+        description="Submit payment record for a booking in payment_requested state.",
+        request=PaymentSubmitSerializer,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['post'], url_path='submit-payment')
+    def submit_payment(self, request, pk=None):
+        """Submit payment proof."""
+        booking = self.get_object()
+        
+        # Check expiry first
+        if check_and_expire_booking(booking):
+            return Response({
+                'success': False,
+                'message': 'Cannot submit payment. The payment window has expired and the booking was cancelled.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        if booking.status != 'payment_requested':
+            return Response({
+                'success': False,
+                'message': f'Cannot submit payment for a booking in {booking.status} state.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        if hasattr(booking, 'payment_record'):
+            return Response({
+                'success': False,
+                'message': 'Payment has already been submitted for this booking.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        serializer = PaymentSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        PaymentRecord.objects.create(
+            booking=booking,
+            amount_paid=serializer.validated_data['amount_paid'],
+            transaction_reference=serializer.validated_data.get('transaction_reference', ''),
+            billing_note=serializer.validated_data.get('billing_note', ''),
+            screenshot_file_id=serializer.validated_data.get('screenshot_file_id', ''),
+            payment_requested_amount=booking.payment_min_amount
+        )
+        
+        # Notify owner
+        from slots_booking.utilities.notification_helpers import notify_booking_event
+        notify_booking_event(booking, 'payment_submitted')
+        
+        # Refetch to include payment record
+        booking.refresh_from_db()
+        
+        return Response({
+            'success': True,
+            'message': 'Payment submitted successfully. Awaiting owner verification.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+
+@extend_schema_view(
+    owner_list=extend_schema(tags=['Bookings (Owner)']),
+    retrieve=extend_schema(tags=['Bookings (Owner)']),
+    accept=extend_schema(tags=['Bookings (Owner)']),
+    request_payment_action=extend_schema(tags=['Bookings (Owner)']),
+    verify_payment_action=extend_schema(tags=['Bookings (Owner)']),
+    reject=extend_schema(tags=['Bookings (Owner)']),
+    manual=extend_schema(tags=['Bookings (Owner)']),
+)
+class OwnerBookingViewSet(viewsets.GenericViewSet):
+    """
+    API for owners to manage bookings for their futsal.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = BookingDetailSerializer
+    queryset = Booking.objects.none()
+    
+    def get_queryset(self):
+        # Only return bookings for the futsal owned by this user
+        if not hasattr(self.request.user, 'futsal'):
+            return Booking.objects.none()
+            
+        return Booking.objects.filter(futsal__owner=self.request.user).select_related(
+            'slot', 'customer', 'payment_record'
+        )
+    
+    def check_futsal_ownership(self):
+        if not self.request.user.is_owner() or not hasattr(self.request.user, 'futsal'):
+            from accounts.exceptions import CustomDetailedError
+            raise CustomDetailedError(
+                message='You must be an owner with a registered futsal.',
+                error_reason='futsal_required',
+                status_code=status.HTTP_403_FORBIDDEN
+            )
+            
+    @extend_schema(
+        summary="List futsal bookings",
+        description="Lists all bookings for the owner's futsal.",
+        responses={200: BookingListResponseSerializer}
+    )
+    @action(detail=False, methods=['get'], url_path='list')
+    def owner_list(self, request):
+        """List all bookings for owner's futsal."""
+        self.check_futsal_ownership()
+        queryset = self.get_queryset()
+        
+        for booking in queryset:
+            check_and_expire_booking(booking)
+            
+        queryset = self.get_queryset()
+        
+        status_filter = request.query_params.get('status')
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+            
+        bookings = BookingListSerializer(queryset, many=True).data
+        
+        return Response({
+            'success': True,
+            'message': 'Bookings fetched successfully.',
+            'data': {
+                'bookings': bookings,
+                'total': len(bookings)
+            }
+        })
+
+    @extend_schema(
+        summary="Get booking details (Owner)",
+        description="Get full details of a specific booking.",
+        responses={200: BookingDetailResponseSerializer}
+    )
+    def retrieve(self, request, pk=None):
+        """Get details of a specific booking."""
+        self.check_futsal_ownership()
+        booking = self.get_object()
+        check_and_expire_booking(booking)
+        booking.refresh_from_db()
+        
+        return Response({
+            'success': True,
+            'message': 'Booking details fetched.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Accept booking",
+        description="Accepts a pending booking directly.",
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['patch'])
+    def accept(self, request, pk=None):
+        """Accept a pending booking."""
+        self.check_futsal_ownership()
+        booking = self.get_object()
+        
+        accept_booking(booking)
+        
+        return Response({
+            'success': True,
+            'message': 'Booking accepted successfully.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Request payment",
+        description="Sets booking to payment_requested and requires a minimum amount.",
+        request=PaymentRequestSerializer,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['patch'], url_path='request-payment')
+    def request_payment_action(self, request, pk=None):
+        """Request payment for a booking."""
+        self.check_futsal_ownership()
+        booking = self.get_object()
+        
+        serializer = PaymentRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        request_payment(booking, amount=serializer.validated_data['amount'])
+        
+        return Response({
+            'success': True,
+            'message': 'Payment requested successfully.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Verify payment",
+        description="Verify a submitted payment and confirm the booking.",
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['patch'], url_path='verify-payment')
+    def verify_payment_action(self, request, pk=None):
+        """Verify payment and accept booking."""
+        self.check_futsal_ownership()
+        booking = self.get_object()
+        
+        verify_payment(booking, verified_by_user=request.user)
+        
+        return Response({
+            'success': True,
+            'message': 'Payment verified and booking accepted.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Reject booking",
+        description="Reject a pending or payment_requested booking.",
+        request=BookingRejectSerializer,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['patch'])
+    def reject(self, request, pk=None):
+        """Reject a booking."""
+        self.check_futsal_ownership()
+        booking = self.get_object()
+        
+        serializer = BookingRejectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        reject_booking(booking, reason=serializer.validated_data.get('reason', ''))
+        
+        return Response({
+            'success': True,
+            'message': 'Booking rejected.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Create manual booking",
+        description="Create a booking for a walk-in customer (goes straight to booked).",
+        request=ManualBookingCreateSerializer,
+        responses={201: BookingDetailResponseSerializer}
+    )
+    @action(detail=False, methods=['post'], url_path='manual')
+    def manual(self, request):
+        """Create a manual booking (walk-in)."""
+        self.check_futsal_ownership()
+        
+        serializer = ManualBookingCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        booking = create_manual_booking(
+            owner=request.user,
+            slot_id=serializer.validated_data['slot_id']
+        )
+        
+        return Response({
+            'success': True,
+            'message': 'Manual booking created.',
+            'data': BookingDetailSerializer(booking).data
+        }, status=status.HTTP_201_CREATED)

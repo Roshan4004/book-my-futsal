@@ -1,6 +1,8 @@
 import uuid
+from django.conf import settings
 from django.db import models
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, MaxValueValidator
 from futsal.models import Futsal
 
 
@@ -166,3 +168,281 @@ class SlotInstance(models.Model):
     
     def __str__(self):
         return f"{self.futsal.name} — {self.date} {self.start_time}-{self.end_time} ({self.get_state_display()})"
+
+
+class Booking(models.Model):
+    """
+    A customer's reservation of a SlotInstance.
+    
+    Uses ForeignKey (not OneToOne) to SlotInstance so that if a booking is cancelled,
+    the same slot can be rebooked (new Booking row, old one stays for history).
+    Code-level validation ensures only one non-cancelled booking exists per slot.
+    
+    Status lifecycle:
+        pending → booked (owner accepts)
+        pending → payment_requested → booked (payment verified)
+        pending → cancelled (owner/customer/system)
+        payment_requested → cancelled (expiry: 30 min)
+        booked → completed (daily cron after slot date passes)
+    
+    Manual bookings (walk-ins by owner) skip straight to 'booked'.
+    """
+    
+    BOOKING_STATUS = [
+        ('pending', 'Pending'),
+        ('payment_requested', 'Payment Requested'),
+        ('booked', 'Booked'),
+        ('cancelled', 'Cancelled'),
+        ('completed', 'Completed'),
+    ]
+    
+    CANCELLATION_SOURCES = [
+        ('owner', 'Owner'),
+        ('customer', 'Customer'),
+        ('system', 'System'),
+    ]
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    slot = models.ForeignKey(
+        SlotInstance, on_delete=models.CASCADE, related_name='bookings',
+        help_text="The slot being booked"
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='bookings',
+        null=True, blank=True,
+        help_text="Customer who booked. Null for anonymous walk-in manual bookings."
+    )
+    futsal = models.ForeignKey(
+        Futsal, on_delete=models.CASCADE, related_name='bookings',
+        help_text="Denormalized from slot.futsal for fast queries"
+    )
+    status = models.CharField(
+        max_length=20, choices=BOOKING_STATUS, default='pending',
+        help_text="Current booking status"
+    )
+    booking_date = models.DateField(help_text="Denormalized from slot.date")
+    final_price = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        help_text="Snapshotted from slot.price at booking time"
+    )
+    payment_min_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Set when owner requests payment. For fast filtering."
+    )
+    is_manual = models.BooleanField(
+        default=False,
+        help_text="True if owner created this booking for a walk-in customer"
+    )
+    cancellation_reason = models.CharField(max_length=255, blank=True)
+    cancelled_by = models.CharField(
+        max_length=20, choices=CANCELLATION_SOURCES, blank=True,
+        help_text="Who cancelled: owner, customer, or system (auto-expiry)"
+    )
+    expires_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Set when status=payment_requested. Booking auto-cancels after this time."
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'bookings'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['slot']),
+            models.Index(fields=['customer', 'status']),
+            models.Index(fields=['futsal', 'status']),
+            models.Index(fields=['status', 'expires_at']),
+        ]
+    
+    def __str__(self):
+        customer_name = self.customer.full_name if self.customer else 'Walk-in'
+        return f"{customer_name} → {self.futsal.name} on {self.booking_date} ({self.get_status_display()})"
+
+
+class PaymentRecord(models.Model):
+    """
+    Off-platform payment submission for a booking.
+    
+    Flow: owner sets booking to PAYMENT_REQUESTED → customer sees QR code + amount →
+    pays externally (eSewa/bank) → submits this record with proof →
+    owner manually verifies → booking moves to BOOKED.
+    
+    Screenshot is uploaded to Appwrite by frontend, file_id stored here.
+    """
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    booking = models.OneToOneField(
+        Booking, on_delete=models.CASCADE, related_name='payment_record',
+        help_text="The booking this payment is for"
+    )
+    amount_paid = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        help_text="How much the customer paid"
+    )
+    transaction_reference = models.CharField(
+        max_length=255, blank=True,
+        help_text="eSewa/bank transaction reference or ID"
+    )
+    billing_note = models.TextField(
+        blank=True,
+        help_text="Optional note from the customer"
+    )
+    screenshot_file_id = models.CharField(
+        max_length=100, blank=True,
+        help_text="Appwrite file ID of payment screenshot"
+    )
+    payment_requested_amount = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        help_text="The amount the owner requested (snapshotted)"
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='verified_payments',
+        help_text="Owner who verified this payment"
+    )
+    
+    class Meta:
+        db_table = 'payment_records'
+    
+    def __str__(self):
+        return f"Payment Rs.{self.amount_paid} for Booking {self.booking_id}"
+
+
+class Review(models.Model):
+    """
+    Customer review for a futsal venue.
+    
+    Rules:
+    - One review per futsal per customer (unique_together).
+    - Can only create if customer has at least one 'completed' booking at this futsal.
+    - Can update only if the latest completed booking was < 7 days ago.
+    - After 7 days, review is frozen (no rage-editing old reviews).
+    - booking FK points to the latest completed booking when review was created/updated.
+    """
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    futsal = models.ForeignKey(Futsal, on_delete=models.CASCADE, related_name='reviews')
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reviews'
+    )
+    booking = models.ForeignKey(
+        Booking, on_delete=models.SET_NULL, null=True,
+        related_name='review',
+        help_text="The latest completed booking when this review was created/updated"
+    )
+    rating = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="1-5 star rating"
+    )
+    review_text = models.TextField(blank=True, help_text="Optional review text")
+    is_pinned = models.BooleanField(default=False, help_text="Owner can pin helpful reviews")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'reviews'
+        unique_together = ('futsal', 'customer')
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['futsal', 'rating']),
+        ]
+    
+    def __str__(self):
+        return f"{self.customer.full_name} → {self.futsal.name}: {self.rating}★"
+
+
+class ReviewReply(models.Model):
+    """
+    Owner's reply to a customer review.
+    One reply per review (OneToOne). Owner can edit their reply.
+    """
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    review = models.OneToOneField(Review, on_delete=models.CASCADE, related_name='reply')
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='review_replies'
+    )
+    reply_text = models.TextField(help_text="Owner's reply text")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'review_replies'
+    
+    def __str__(self):
+        return f"Reply to {self.review.customer.full_name}'s review"
+
+
+class Notification(models.Model):
+    """
+    In-app notification for booking events.
+    
+    Frontend polls GET /notifications/?unread=true every 10 seconds.
+    Push notifications (FCM) are sent separately via notification_helpers.
+    """
+    
+    NOTIFICATION_TYPES = [
+        ('booking_created', 'New Booking'),
+        ('booking_accepted', 'Booking Accepted'),
+        ('payment_requested', 'Payment Requested'),
+        ('payment_submitted', 'Payment Submitted'),
+        ('payment_verified', 'Payment Verified'),
+        ('booking_cancelled', 'Booking Cancelled'),
+        ('booking_completed', 'Booking Completed'),
+        ('booking_expired', 'Booking Expired'),
+        ('new_review', 'New Review'),
+    ]
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications',
+        help_text="Who receives this notification"
+    )
+    notification_type = models.CharField(max_length=30, choices=NOTIFICATION_TYPES)
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    related_booking = models.ForeignKey(
+        Booking, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='notifications',
+        help_text="The booking this notification is about (if applicable)"
+    )
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'notifications'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'is_read']),
+            models.Index(fields=['user', 'created_at']),
+        ]
+    
+    def __str__(self):
+        return f"[{self.notification_type}] {self.title} → {self.user.full_name}"
+
+
+class FCMToken(models.Model):
+    """
+    Firebase Cloud Messaging device token.
+    Stores browser FCM registration tokens for push notifications.
+    One user can have multiple tokens (multiple browsers/devices).
+    """
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='fcm_tokens'
+    )
+    token = models.CharField(max_length=500, unique=True, help_text="FCM registration token")
+    device_info = models.CharField(max_length=255, blank=True, help_text="Browser/device name")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'fcm_tokens'
+    
+    def __str__(self):
+        return f"FCM: {self.user.full_name} ({self.device_info or 'unknown'})"
+
