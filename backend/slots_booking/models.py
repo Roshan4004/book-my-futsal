@@ -378,13 +378,18 @@ class ReviewReply(models.Model):
 
 class Notification(models.Model):
     """
-    In-app notification for booking events.
+    In-app notification for booking events and system events.
     
     Frontend polls GET /notifications/?unread=true every 10 seconds.
     Push notifications (FCM) are sent separately via notification_helpers.
+    
+    `category` controls frontend visual treatment (color/icon) independently
+    of the specific notification_type. This way, new types can be added without
+    needing frontend changes for styling.
     """
     
     NOTIFICATION_TYPES = [
+        # Booking events
         ('booking_created', 'New Booking'),
         ('booking_accepted', 'Booking Accepted'),
         ('payment_requested', 'Payment Requested'),
@@ -394,6 +399,21 @@ class Notification(models.Model):
         ('booking_completed', 'Booking Completed'),
         ('booking_expired', 'Booking Expired'),
         ('new_review', 'New Review'),
+        # Owner application events
+        ('application_submitted', 'Application Submitted'),
+        ('application_approved', 'Application Approved'),
+        ('application_rejected', 'Application Rejected'),
+        ('application_locked', 'Application Locked'),
+        ('application_note_added', 'Application Note Added'),
+        # Catch-all for ad-hoc / niche notifications
+        ('general', 'General'),
+    ]
+    
+    CATEGORY_CHOICES = [
+        ('info', 'Info'),
+        ('success', 'Success'),
+        ('warning', 'Warning'),
+        ('danger', 'Danger'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -402,6 +422,10 @@ class Notification(models.Model):
         help_text="Who receives this notification"
     )
     notification_type = models.CharField(max_length=30, choices=NOTIFICATION_TYPES)
+    category = models.CharField(
+        max_length=10, choices=CATEGORY_CHOICES, default='info',
+        help_text="Visual category for frontend styling (color/icon). Independent of notification_type."
+    )
     title = models.CharField(max_length=255)
     message = models.TextField()
     related_booking = models.ForeignKey(

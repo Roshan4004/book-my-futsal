@@ -17,6 +17,7 @@ class OwnerApplication(models.Model):
         ('pending', 'Pending Review'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
+        ('locked', 'Locked'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

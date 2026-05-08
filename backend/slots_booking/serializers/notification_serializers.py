@@ -13,7 +13,7 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = [
-            'id', 'notification_type', 'title', 'message',
+            'id', 'notification_type', 'category', 'title', 'message',
             'related_booking', 'is_read', 'created_at',
         ]
         read_only_fields = fields

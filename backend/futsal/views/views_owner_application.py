@@ -16,6 +16,7 @@ from futsal.serializers.owner_application_serializers import (
     OwnerApplicationNotFoundResponseSerializer,
 )
 from futsal.utilities.email_helpers import send_application_email_async
+from slots_booking.utilities.notification_service import notify_admin_team
 
 
 class OwnerApplicationViewSet(viewsets.ViewSet):
@@ -73,6 +74,12 @@ class OwnerApplicationViewSet(viewsets.ViewSet):
                     error_reason='application_already_approved',
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
+            elif existing.status == 'locked':
+                raise CustomDetailedError(
+                    message='Your application has been locked by an administrator. Please contact support.',
+                    error_reason='application_locked',
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
             # If rejected, allow re-application by deleting the old one
             elif existing.status == 'rejected':
                 existing.delete()
@@ -100,6 +107,14 @@ class OwnerApplicationViewSet(viewsets.ViewSet):
         
         # Send notification to admin team (async, non-blocking)
         send_application_email_async(application, 'request', request=request)
+        
+        # In-app notification to admin
+        notify_admin_team(
+            notification_type='application_submitted',
+            category='info',
+            title=f'📋 New owner application: {application.futsal_name}',
+            message=f'{user.full_name} ({user.email}) submitted an application for "{application.futsal_name}". Review it in the admin panel.',
+        )
         
         return Response(
             {
@@ -149,6 +164,121 @@ class OwnerApplicationViewSet(viewsets.ViewSet):
                 'data': {
                     'application': OwnerApplicationStatusSerializer(application).data
                 }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        request=OwnerApplicationCreateSerializer,
+        responses={
+            200: OwnerApplicationCreateResponseSerializer,
+        },
+        description=(
+            "Update a pending owner application. "
+            "Only the applicant can edit, and only if the application is still 'pending'. "
+            "Supports partial updates — only send the fields you want to change."
+        ),
+        tags=['Owner Application'],
+    )
+    @action(detail=False, methods=['patch'], url_path='edit-application', permission_classes=[IsAuthenticated, IsCustomer])
+    def edit_application(self, request):
+        """
+        Edit an existing pending application.
+        
+        Only pending applications can be edited.
+        Approved/rejected applications are locked.
+        """
+        user = request.user
+        
+        try:
+            application = OwnerApplication.objects.get(user=user)
+        except OwnerApplication.DoesNotExist:
+            raise CustomDetailedError(
+                message='No application found to edit.',
+                error_reason='no_application',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        
+        if application.status != 'pending':
+            raise CustomDetailedError(
+                message=f'Cannot edit an application with status "{application.get_status_display()}". Only pending applications can be edited.',
+                error_reason='application_not_editable',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        # Partial update — only update fields that are provided
+        editable_fields = ['futsal_name', 'phone_number', 'address', 'contact_email', 'message']
+        updated = False
+        
+        for field in editable_fields:
+            if field in request.data:
+                setattr(application, field, request.data[field])
+                updated = True
+        
+        if not updated:
+            raise CustomDetailedError(
+                message='No fields provided to update.',
+                error_reason='no_fields_provided',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        application.save()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Application updated successfully.',
+                'data': {
+                    'application': OwnerApplicationSerializer(application).data
+                }
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    @extend_schema(
+        responses={
+            200: OwnerApplicationNotFoundResponseSerializer,
+        },
+        description=(
+            "Withdraw/delete a pending owner application. "
+            "Only the applicant can delete, and only if the application is still 'pending'. "
+            "After deletion, the user can submit a new application."
+        ),
+        tags=['Owner Application'],
+    )
+    @action(detail=False, methods=['delete'], url_path='delete-application', permission_classes=[IsAuthenticated, IsCustomer])
+    def delete_application(self, request):
+        """
+        Delete/withdraw a pending application.
+        
+        Only pending applications can be deleted.
+        After deletion, user can re-apply.
+        """
+        user = request.user
+        
+        try:
+            application = OwnerApplication.objects.get(user=user)
+        except OwnerApplication.DoesNotExist:
+            raise CustomDetailedError(
+                message='No application found to delete.',
+                error_reason='no_application',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        
+        if application.status != 'pending':
+            raise CustomDetailedError(
+                message=f'Cannot delete an application with status "{application.get_status_display()}". Only pending applications can be withdrawn.',
+                error_reason='application_not_deletable',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        application.delete()
+        
+        return Response(
+            {
+                'success': True,
+                'message': 'Application withdrawn successfully. You can submit a new one.',
+                'data': {}
             },
             status=status.HTTP_200_OK
         )

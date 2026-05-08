@@ -17,7 +17,7 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 
-def create_notification(user, notification_type, title, message, booking=None):
+def create_notification(user, notification_type, title, message, booking=None, category='info'):
     """
     Create an in-app notification record.
     
@@ -27,6 +27,7 @@ def create_notification(user, notification_type, title, message, booking=None):
         title: short title
         message: full message text
         booking: optional Booking instance to link
+        category: 'info' | 'success' | 'warning' | 'danger' (frontend color)
     
     Returns:
         Notification instance
@@ -36,6 +37,7 @@ def create_notification(user, notification_type, title, message, booking=None):
     return Notification.objects.create(
         user=user,
         notification_type=notification_type,
+        category=category,
         title=title,
         message=message,
         related_booking=booking,

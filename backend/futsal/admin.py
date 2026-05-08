@@ -7,6 +7,7 @@ from django.db import transaction
 
 from .models import OwnerApplication, Futsal, FutsalImage, WeeklySchedule
 from .utilities.email_helpers import send_application_email_async
+from slots_booking.utilities.notification_service import notify, notify_admin_team
 
 
 # ─────────────────────────────────────────────────────────
@@ -51,27 +52,40 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.reject_application_view),
                 name='futsal_ownerapplication_reject',
             ),
+            path(
+                'review/<uuid:application_id>/lock/',
+                self.admin_site.admin_view(self.lock_application_view),
+                name='futsal_ownerapplication_lock',
+            ),
+            path(
+                'review/<uuid:application_id>/save-notes/',
+                self.admin_site.admin_view(self.save_notes_view),
+                name='futsal_ownerapplication_save_notes',
+            ),
         ]
         return custom_urls + super().get_urls()
     
     def review_applications_view(self, request):
         """
         Custom review page — standalone template, no Django admin sidebar.
-        Shows pending, approved, and rejected applications in a clean tabbed layout.
+        Shows pending, approved, rejected, and locked applications in a clean tabbed layout.
         Accessible at /admin/futsal/ownerapplication/review/
         """
         pending = OwnerApplication.objects.filter(status='pending').select_related('user').order_by('-created_at')
         approved = OwnerApplication.objects.filter(status='approved').select_related('user', 'reviewed_by').order_by('-reviewed_at')
         rejected = OwnerApplication.objects.filter(status='rejected').select_related('user', 'reviewed_by').order_by('-reviewed_at')
+        locked = OwnerApplication.objects.filter(status='locked').select_related('user', 'reviewed_by').order_by('-reviewed_at')
         
         context = {
             'title': 'Owner Application Review',
             'pending_applications': pending,
             'approved_applications': approved,
             'rejected_applications': rejected,
+            'locked_applications': locked,
             'pending_count': pending.count(),
             'approved_count': approved.count(),
             'rejected_count': rejected.count(),
+            'locked_count': locked.count(),
             'admin_user': request.user,
         }
         return render(request, 'futsal/admin_application_review.html', context)
@@ -84,6 +98,7 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
         2. Change user role → owner
         3. Create Futsal record in draft state (with contact_email from application)
         4. Send approval email to the owner (async)
+        5. Notify the applicant in-app
         """
         if request.method != 'POST':
             messages.error(request, 'Invalid request method.')
@@ -122,6 +137,15 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
         # 4. Send approval email to the owner (async, non-blocking)
         send_application_email_async(application, 'approve', futsal=futsal, request=request)
         
+        # 5. Notify the applicant in-app
+        notify(
+            user=user,
+            notification_type='application_approved',
+            category='success',
+            title='🎉 Your application was approved!',
+            message=f'Welcome aboard! Your futsal "{application.futsal_name}" has been created. Head to your owner dashboard to complete setup.',
+        )
+        
         messages.success(
             request,
             f'✅ Application approved! {user.email} is now an owner. '
@@ -132,6 +156,7 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
     def reject_application_view(self, request, application_id):
         """
         Reject an owner application. User stays as role='user'.
+        Notifies the applicant via email and in-app notification.
         """
         if request.method != 'POST':
             messages.error(request, 'Invalid request method.')
@@ -154,9 +179,95 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
         # Send rejection email to the applicant (async, non-blocking)
         send_application_email_async(application, 'reject', request=request)
         
+        # Notify the applicant in-app
+        notes_text = f' Admin notes: {admin_notes}' if admin_notes else ''
+        notify(
+            user=application.user,
+            notification_type='application_rejected',
+            category='danger',
+            title='Application not approved',
+            message=f'Your application for "{application.futsal_name}" was not approved.{notes_text} You can submit a new application if you wish.',
+        )
+        
         messages.success(
             request,
             f'❌ Application from {application.user.email} has been rejected. Rejection email sent.'
+        )
+        return redirect('admin:futsal_ownerapplication_review')
+    
+    def lock_application_view(self, request, application_id):
+        """
+        Lock an application — permanent spam prevention.
+        User cannot edit, delete, or re-apply.
+        """
+        if request.method != 'POST':
+            messages.error(request, 'Invalid request method.')
+            return redirect('admin:futsal_ownerapplication_review')
+        
+        application = get_object_or_404(OwnerApplication, id=application_id)
+        
+        if application.status != 'pending':
+            messages.warning(request, f'Can only lock pending applications. This one is {application.get_status_display().lower()}.')
+            return redirect('admin:futsal_ownerapplication_review')
+        
+        admin_notes = request.POST.get('admin_notes', '').strip()
+        
+        application.status = 'locked'
+        application.admin_notes = admin_notes
+        application.reviewed_by = request.user
+        application.reviewed_at = timezone.now()
+        application.save()
+        
+        # Notify the applicant in-app
+        notify(
+            user=application.user,
+            notification_type='application_locked',
+            category='danger',
+            title='Application locked',
+            message=f'Your application for "{application.futsal_name}" has been locked by an administrator. If you believe this is a mistake, please contact support.',
+        )
+        
+        messages.success(
+            request,
+            f'🔒 Application from {application.user.email} has been locked.'
+        )
+        return redirect('admin:futsal_ownerapplication_review')
+    
+    def save_notes_view(self, request, application_id):
+        """
+        Save admin notes on a pending application WITHOUT changing status.
+        Notifies the user that the admin left a note.
+        """
+        if request.method != 'POST':
+            messages.error(request, 'Invalid request method.')
+            return redirect('admin:futsal_ownerapplication_review')
+        
+        application = get_object_or_404(OwnerApplication, id=application_id)
+        
+        if application.status != 'pending':
+            messages.warning(request, f'Can only add notes to pending applications.')
+            return redirect('admin:futsal_ownerapplication_review')
+        
+        admin_notes = request.POST.get('admin_notes', '').strip()
+        if not admin_notes:
+            messages.warning(request, 'No notes provided.')
+            return redirect('admin:futsal_ownerapplication_review')
+        
+        application.admin_notes = admin_notes
+        application.save(update_fields=['admin_notes', 'updated_at'])
+        
+        # Notify the applicant in-app
+        notify(
+            user=application.user,
+            notification_type='application_note_added',
+            category='info',
+            title='Update on your application',
+            message=f'An admin left a note on your application for "{application.futsal_name}": {admin_notes}',
+        )
+        
+        messages.success(
+            request,
+            f'📝 Notes saved for {application.user.email}\'s application. Notification sent.'
         )
         return redirect('admin:futsal_ownerapplication_review')
 

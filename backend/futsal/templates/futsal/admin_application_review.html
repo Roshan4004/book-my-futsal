@@ -169,6 +169,7 @@
         .badge-pending { background: var(--bmf-amber-light); color: var(--bmf-amber); }
         .badge-approved { background: var(--bmf-green-light); color: var(--bmf-green-dark); }
         .badge-rejected { background: var(--bmf-red-light); color: var(--bmf-red); }
+        .badge-locked { background: #F3E8FF; color: #7C3AED; }
 
         .tab-panel {
             display: none;
@@ -280,6 +281,12 @@
 
         .pill-approved { background: var(--bmf-green-light); color: var(--bmf-green-dark); }
         .pill-rejected { background: var(--bmf-red-light); color: var(--bmf-red); }
+        .pill-locked { background: #F3E8FF; color: #7C3AED; }
+
+        .btn-lock { background: #7C3AED; color: #fff; }
+        .btn-lock:hover { background: #6D28D9; box-shadow: 0 2px 6px rgba(124,58,237,0.3); }
+        .btn-notes { background: #2563EB; color: #fff; }
+        .btn-notes:hover { background: #1D4ED8; box-shadow: 0 2px 6px rgba(37,99,235,0.3); }
 
         /* ── Action row ── */
         .actions {
@@ -428,6 +435,9 @@
             <button class="tab-btn" onclick="switchTab('rejected', this)">
                 Rejected <span class="badge badge-rejected">{{ rejected_count }}</span>
             </button>
+            <button class="tab-btn" onclick="switchTab('locked', this)">
+                Locked <span class="badge badge-locked">{{ locked_count }}</span>
+            </button>
         </div>
 
         <!-- ═══ PENDING ═══ -->
@@ -470,9 +480,11 @@
 
                 <form class="actions" method="post" id="form-{{ app.id }}">
                     {% csrf_token %}
-                    <input type="text" name="admin_notes" class="input-notes" placeholder="Admin notes (optional)..." />
+                    <input type="text" name="admin_notes" class="input-notes" placeholder="Admin notes (optional)..." value="{{ app.admin_notes }}" />
+                    <button type="button" class="btn btn-notes" onclick="confirmAction('{{ app.id }}', 'save-notes', '{{ app.futsal_name|escapejs }}', '{{ app.user.email|escapejs }}')">💬 Save Notes</button>
                     <button type="button" class="btn btn-approve" onclick="confirmAction('{{ app.id }}', 'approve', '{{ app.futsal_name|escapejs }}', '{{ app.user.email|escapejs }}')">✓ Approve</button>
                     <button type="button" class="btn btn-reject" onclick="confirmAction('{{ app.id }}', 'reject', '{{ app.futsal_name|escapejs }}', '{{ app.user.email|escapejs }}')">✗ Reject</button>
+                    <button type="button" class="btn btn-lock" onclick="confirmAction('{{ app.id }}', 'lock', '{{ app.futsal_name|escapejs }}', '{{ app.user.email|escapejs }}')">🔒 Lock</button>
                 </form>
             </div>
             {% endfor %}
@@ -569,6 +581,49 @@
             </div>
             {% endif %}
         </div>
+
+        <!-- ═══ LOCKED ═══ -->
+        <div id="tab-locked" class="tab-panel">
+            {% if locked_applications %}
+            {% for app in locked_applications %}
+            <div class="card">
+                <div class="card-top">
+                    <div>
+                        <div class="card-title">{{ app.futsal_name }} <span class="pill pill-locked">Locked</span></div>
+                        <div class="card-subtitle">{{ app.user.email }}{% if app.user.full_name %} · {{ app.user.full_name }}{% endif %}</div>
+                    </div>
+                    <div class="card-time">{{ app.reviewed_at|timesince }} ago</div>
+                </div>
+                <div class="details">
+                    <div class="detail-item">
+                        <div class="detail-label">Phone</div>
+                        <div class="detail-value">{{ app.phone_number }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Address</div>
+                        <div class="detail-value">{{ app.address }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Contact Email</div>
+                        <div class="detail-value">{{ app.contact_email }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Locked By</div>
+                        <div class="detail-value">{{ app.reviewed_by.email|default:"—" }}</div>
+                    </div>
+                </div>
+                {% if app.admin_notes %}
+                <div class="card-notes">📝 {{ app.admin_notes }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty">
+                <div class="empty-icon">📭</div>
+                <div class="empty-text">No locked applications.</div>
+            </div>
+            {% endif %}
+        </div>
     </div>
 
     <!-- Confirmation dialog -->
@@ -607,11 +662,21 @@
                 message.textContent = `This will make ${email} an owner and create a draft futsal "${futsalName}". An approval email will be sent.`;
                 btn.textContent = '✓ Approve';
                 btn.className = 'btn btn-approve';
-            } else {
+            } else if (action === 'reject') {
                 title.textContent = 'Reject Application?';
                 message.textContent = `This will reject the application from ${email} for "${futsalName}".`;
                 btn.textContent = '✗ Reject';
                 btn.className = 'btn btn-reject';
+            } else if (action === 'lock') {
+                title.textContent = 'Lock Application?';
+                message.textContent = `This will permanently lock the application from ${email}. They will not be able to re-apply.`;
+                btn.textContent = '🔒 Lock';
+                btn.className = 'btn btn-lock';
+            } else if (action === 'save-notes') {
+                title.textContent = 'Save Notes?';
+                message.textContent = `Save admin notes for ${email}'s application. The applicant will be notified.`;
+                btn.textContent = '💬 Save';
+                btn.className = 'btn btn-notes';
             }
 
             document.getElementById('confirmOverlay').classList.add('show');
