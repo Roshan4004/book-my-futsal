@@ -129,7 +129,8 @@ class LoginSerializer(serializers.Serializer):
 class TokensSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
-    expires_in = serializers.IntegerField()
+    expires_in = serializers.IntegerField(help_text="Access token lifetime in seconds")
+    refresh_expires_in = serializers.IntegerField(help_text="Refresh token lifetime in seconds")
     token_type = serializers.CharField()
 
 
@@ -233,9 +234,12 @@ class RefreshSerializer(serializers.Serializer):
         new_refresh_plain = secrets.token_urlsafe(32)
         new_refresh_hash = hashlib.sha256(new_refresh_plain.encode()).hexdigest()
         
+        # Use refresh lifetime from settings
+        refresh_lifetime = settings.SIMPLE_JWT.get('REFRESH_TOKEN_LIFETIME', timedelta(days=7))
+        
         # Rotate token in session
         session.refresh_token_hash = new_refresh_hash
-        session.refresh_token_expires_at = timezone.now() + timedelta(days=7)
+        session.refresh_token_expires_at = timezone.now() + refresh_lifetime
         session.last_activity = timezone.now()
         session.save(update_fields=['refresh_token_hash', 'refresh_token_expires_at', 'last_activity'])
         
@@ -244,17 +248,23 @@ class RefreshSerializer(serializers.Serializer):
         refresh_jwt['session_id'] = str(session.id)
         access_token = str(refresh_jwt.access_token)
         
-        # Get expires_in from settings
+        # Dynamic token lifetimes from settings
         try:
             expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
         except (AttributeError, KeyError, TypeError):
             expires_in = 300  # fallback: 5 minutes
+        
+        try:
+            refresh_expires_in = int(refresh_lifetime.total_seconds())
+        except (AttributeError, TypeError):
+            refresh_expires_in = 604800  # fallback: 7 days
         
         return {
             'tokens': {
                 'access': access_token,
                 'refresh': new_refresh_plain,
                 'expires_in': expires_in,
+                'refresh_expires_in': refresh_expires_in,
                 'token_type': 'Bearer'
             },
             'session_id': str(session.id),

@@ -83,6 +83,18 @@ class AuthViewSet(viewsets.ViewSet):
         requires_email_verification = user.auth_provider == 'local' and not user.is_email_verified
         is_onboarding_required = not user.onboarding_complete
         
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300  # fallback: 5 minutes
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800  # fallback: 7 days
+        
         return Response(
             {
                 'success': True,
@@ -105,7 +117,8 @@ class AuthViewSet(viewsets.ViewSet):
                     'tokens': {
                         'access': access_token,
                         'refresh': refresh_token,
-                        'expires_in': 300,  # 5 minutes in seconds
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
                         'token_type': 'Bearer'
                     },
                     'session_id': str(session.id)
