@@ -1,40 +1,365 @@
 /**
  * Owner/Bookings.jsx
- * Owner bookings management page.
- * Supports ?booking_id=XX query param to deep-link to a specific booking.
+ * Full booking management: list, filters, search, pagination, detail view.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { FiChevronLeft, FiChevronRight, FiSearch, FiFilter, FiCalendar, FiX, FiInbox, FiUser, FiClock, FiDollarSign } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import api from '../../services/api';
 
+/* ── Helpers ──────────────────────────────────────── */
+const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':'); const hr = +h % 12 || 12; return `${hr}:${m} ${+h >= 12 ? 'PM' : 'AM'}`; };
+const fmtMoney = (v) => { const n = Number(v) || 0; return n.toLocaleString('en-NP'); };
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Status' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'booked', label: 'Booked' },
+  { value: 'payment_requested', label: 'Payment Req.' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+const ORDER_OPTIONS = [
+  { value: '-created_at', label: 'Newest First' },
+  { value: 'created_at', label: 'Oldest First' },
+  { value: '-booking_date', label: 'Date (Latest)' },
+  { value: 'booking_date', label: 'Date (Earliest)' },
+  { value: '-final_price', label: 'Price (High→Low)' },
+  { value: 'final_price', label: 'Price (Low→High)' },
+];
+
+const StatusBadge = ({ status }) => {
+  const m = {
+    pending: 'bg-amber-100 text-amber-700 border-amber-200',
+    payment_requested: 'bg-blue-100 text-blue-700 border-blue-200',
+    booked: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    completed: 'bg-gray-100 text-gray-600 border-gray-200',
+    cancelled: 'bg-red-100 text-red-600 border-red-200',
+  };
+  return <span className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold border capitalize ${m[status] || 'bg-gray-100 text-gray-600 border-gray-200'}`}>{(status || '').replace('_', ' ')}</span>;
+};
+
+const Skeleton = ({ className = '' }) => <div className={`animate-pulse bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl ${className}`} />;
+
 const Bookings = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const bookingId = searchParams.get('booking_id');
 
+  // ── List state ─────────────────────────────────────
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, page_size: 20, total_pages: 1 });
+
+  // ── Filters ────────────────────────────────────────
+  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [searchDebounced, setSearchDebounced] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [ordering, setOrdering] = useState('-created_at');
+  const [showFilters, setShowFilters] = useState(false);
+
+  // ── Detail state ───────────────────────────────────
+  const [detail, setDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => setSearchDebounced(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // ── Fetch list ─────────────────────────────────────
+  const fetchBookings = useCallback(async (page = 1) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      params.set('page', page);
+      params.set('page_size', '20');
+      params.set('ordering', ordering);
+      if (statusFilter) params.set('status', statusFilter);
+      if (searchDebounced) params.set('search', searchDebounced);
+      if (dateFrom) params.set('date_from', dateFrom);
+      if (dateTo) params.set('date_to', dateTo);
+
+      const res = await api.get(`/slots/bookings/owner/list/?${params.toString()}`);
+      if (res.data?.success) {
+        const d = res.data.data;
+        setBookings(d.bookings || []);
+        setPagination({ total: d.total, page: d.page, page_size: d.page_size, total_pages: d.total_pages });
+      }
+    } catch (e) {
+      setError('Failed to load bookings.');
+    }
+    setLoading(false);
+  }, [statusFilter, searchDebounced, dateFrom, dateTo, ordering]);
+
+  useEffect(() => { fetchBookings(1); }, [fetchBookings]);
+
+  // ── Fetch detail ───────────────────────────────────
+  useEffect(() => {
+    if (!bookingId) { setDetail(null); return; }
+    (async () => {
+      setDetailLoading(true);
+      try {
+        const res = await api.get(`/slots/bookings/owner/${bookingId}/`);
+        if (res.data?.success) setDetail(res.data.data);
+      } catch { setDetail(null); }
+      setDetailLoading(false);
+    })();
+  }, [bookingId]);
+
+  const goToPage = (p) => { if (p >= 1 && p <= pagination.total_pages) fetchBookings(p); };
+
+  const clearFilters = () => {
+    setStatusFilter(''); setSearch(''); setDateFrom(''); setDateTo(''); setOrdering('-created_at');
+  };
+  const hasFilters = statusFilter || search || dateFrom || dateTo || ordering !== '-created_at';
+
+  // ── Detail view ────────────────────────────────────
+  if (bookingId) {
+    return (
+      <Layout>
+        <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-8">
+          <button onClick={() => setSearchParams({})} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 transition mb-6">
+            <FiChevronLeft size={16} />Back to Bookings
+          </button>
+          {detailLoading ? (
+            <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>
+          ) : !detail ? (
+            <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-12 text-center">
+              <FiInbox size={36} className="text-gray-300 mx-auto mb-3" />
+              <p className="text-gray-500 font-medium">Booking not found</p>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white border border-gray-100 shadow-sm overflow-hidden">
+              {/* Header */}
+              <div className="px-6 py-5 border-b border-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900">Booking Detail</h2>
+                  <p className="text-xs text-gray-400 font-mono mt-0.5">ID: {detail.id?.slice(0, 8)}...</p>
+                </div>
+                <StatusBadge status={detail.status} />
+              </div>
+              {/* Body */}
+              <div className="p-6 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    [FiUser, 'Customer', detail.customer_name || 'Walk-in'],
+                    [FiCalendar, 'Date', fmtDate(detail.booking_date)],
+                    [FiClock, 'Time', `${fmtTime(detail.slot_start_time)} – ${fmtTime(detail.slot_end_time)}`],
+                    [FiDollarSign, 'Price', `Rs. ${fmtMoney(detail.final_price)}`],
+                  ].map(([Icon, label, val], i) => (
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-gray-50/70">
+                      <Icon size={16} className="text-gray-400 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-[10px] text-gray-400 uppercase tracking-wide">{label}</p>
+                        <p className="text-sm font-semibold text-gray-800">{val}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {/* Extra info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  {detail.customer_email && <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Email</span><span className="text-gray-700 font-medium">{detail.customer_email}</span></div>}
+                  {detail.customer_phone && <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Phone</span><span className="text-gray-700 font-medium">{detail.customer_phone}</span></div>}
+                  <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Type</span><span className="text-gray-700 font-medium">{detail.is_manual ? 'Walk-in' : 'Online'}</span></div>
+                  <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Min Payment</span><span className="text-gray-700 font-medium">Rs. {fmtMoney(detail.payment_min_amount)}</span></div>
+                  {detail.cancellation_reason && <div className="sm:col-span-2 flex justify-between px-3 py-2 rounded-lg bg-red-50"><span className="text-red-400">Cancel Reason</span><span className="text-red-600 font-medium">{detail.cancellation_reason}</span></div>}
+                  {detail.cancelled_by && <div className="flex justify-between px-3 py-2 rounded-lg bg-red-50"><span className="text-red-400">Cancelled By</span><span className="text-red-600 font-medium capitalize">{detail.cancelled_by}</span></div>}
+                </div>
+                {/* Payment record */}
+                {detail.payment_record && (
+                  <div className="border border-gray-100 rounded-xl p-4 space-y-2">
+                    <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Payment Record</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                      <div className="flex justify-between"><span className="text-gray-400">Amount Paid</span><span className="font-semibold text-gray-800">Rs. {fmtMoney(detail.payment_record.amount_paid)}</span></div>
+                      {detail.payment_record.transaction_reference && <div className="flex justify-between"><span className="text-gray-400">Ref</span><span className="font-medium text-gray-700">{detail.payment_record.transaction_reference}</span></div>}
+                      {detail.payment_record.submitted_at && <div className="flex justify-between"><span className="text-gray-400">Submitted</span><span className="text-gray-600">{new Date(detail.payment_record.submitted_at).toLocaleString()}</span></div>}
+                      {detail.payment_record.verified_at && <div className="flex justify-between"><span className="text-gray-400">Verified</span><span className="text-gray-600">{new Date(detail.payment_record.verified_at).toLocaleString()}</span></div>}
+                    </div>
+                  </div>
+                )}
+                {/* Timestamps */}
+                <div className="flex flex-wrap gap-4 text-[11px] text-gray-400 pt-2 border-t border-gray-50">
+                  <span>Created: {new Date(detail.created_at).toLocaleString()}</span>
+                  <span>Updated: {new Date(detail.updated_at).toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Layout>
+    );
+  }
+
+  // ── List view ──────────────────────────────────────
   return (
     <Layout>
       <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => navigate('/owner/dashboard')} className="h-8 w-8 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-50 transition text-sm">‹</button>
-          <h1 className="text-2xl font-black text-gray-900">Bookings</h1>
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3">
+            <button onClick={() => navigate('/owner/dashboard')} className="h-8 w-8 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-50 transition">
+              <FiChevronLeft size={16} />
+            </button>
+            <div>
+              <h1 className="text-2xl font-black text-gray-900">Bookings</h1>
+              {!loading && <p className="text-xs text-gray-400">{pagination.total} total</p>}
+            </div>
+          </div>
+          <button onClick={() => setShowFilters(!showFilters)} className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold transition ${showFilters || hasFilters ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+            <FiFilter size={14} />Filters{hasFilters && ' •'}
+          </button>
         </div>
 
-        {bookingId ? (
-          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 text-center">
-            <span className="text-4xl mb-4 block">📋</span>
-            <h2 className="text-lg font-bold text-gray-800 mb-2">Booking Details</h2>
-            <p className="text-sm text-gray-500">Booking ID: <span className="font-mono text-gray-700">{bookingId}</span></p>
-            <p className="text-sm text-gray-400 mt-4">Full booking management coming soon.</p>
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 text-center">
-            <span className="text-4xl mb-4 block">📋</span>
-            <h2 className="text-lg font-bold text-gray-800 mb-2">All Bookings</h2>
-            <p className="text-sm text-gray-400">Full booking list and management coming soon.</p>
+        {/* Filters */}
+        {showFilters && (
+          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-4 sm:p-5 mb-5 space-y-4">
+            {/* Search */}
+            <div className="relative">
+              <FiSearch size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by customer name, email, or phone..." className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400" />
+            </div>
+            {/* Row */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Status</label>
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                  {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">From</label>
+                <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200" />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">To</label>
+                <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200" />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Sort By</label>
+                <select value={ordering} onChange={e => setOrdering(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                  {ORDER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+            </div>
+            {hasFilters && (
+              <button onClick={clearFilters} className="flex items-center gap-1 text-xs text-red-500 hover:text-red-600 font-semibold transition">
+                <FiX size={12} />Clear all filters
+              </button>
+            )}
           </div>
         )}
+
+        {/* Error */}
+        {error && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 mb-5 text-sm text-red-600">{error}</div>
+        )}
+
+        {/* List */}
+        <div className="rounded-2xl bg-white border border-gray-100 shadow-sm overflow-hidden">
+          {loading ? (
+            <div className="p-4 space-y-3">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-16 w-full" />)}</div>
+          ) : bookings.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-gray-300">
+              <FiInbox size={40} className="mb-3" />
+              <p className="text-base font-semibold text-gray-400">No bookings found</p>
+              <p className="text-sm text-gray-400 mt-1">{hasFilters ? 'Try adjusting your filters' : 'Bookings will appear here'}</p>
+            </div>
+          ) : (
+            <>
+              {/* Desktop table header */}
+              <div className="hidden lg:grid lg:grid-cols-12 gap-2 px-5 py-2.5 bg-gray-50/70 border-b border-gray-100 text-[10px] uppercase tracking-wider font-semibold text-gray-400">
+                <div className="col-span-3">Customer</div>
+                <div className="col-span-2">Date</div>
+                <div className="col-span-2">Time</div>
+                <div className="col-span-1">Price</div>
+                <div className="col-span-2">Status</div>
+                <div className="col-span-2 text-right">Type</div>
+              </div>
+
+              {/* Rows */}
+              {bookings.map(b => (
+                <div
+                  key={b.id}
+                  onClick={() => setSearchParams({ booking_id: b.id })}
+                  className="lg:grid lg:grid-cols-12 lg:gap-2 lg:items-center px-5 py-3.5 border-b border-gray-200 hover:bg-emerald-50/30 cursor-pointer transition group"
+                >
+                  {/* Mobile layout */}
+                  <div className="lg:hidden space-y-1.5">
+                    {/* Row 1: Customer left, Price + Status right */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center text-emerald-600 text-xs font-bold shrink-0">
+                          {(b.customer_name || 'W')[0].toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-gray-800 truncate">{b.customer_name || 'Walk-in'}</p>
+                          {b.is_manual && <p className="text-[10px] text-gray-400">Walk-in</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p>
+                        <StatusBadge status={b.status} />
+                      </div>
+                    </div>
+                    {/* Row 2: Date + Time */}
+                    <div className="flex items-center gap-3 pl-[42px] text-xs text-gray-500">
+                      <span>{fmtDate(b.booking_date)}</span>
+                      <span className="text-gray-300">·</span>
+                      <span>{fmtTime(b.slot_start_time)} – {fmtTime(b.slot_end_time)}</span>
+                    </div>
+                  </div>
+
+                  {/* Desktop layout */}
+                  <div className="hidden lg:contents">
+                    <div className="col-span-3 flex items-center gap-2.5 min-w-0">
+                      <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center text-emerald-600 text-xs font-bold shrink-0">
+                        {(b.customer_name || 'W')[0].toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-800 truncate">{b.customer_name || 'Walk-in'}</p>
+                        {b.is_manual && <p className="text-[10px] text-gray-400">Walk-in</p>}
+                      </div>
+                    </div>
+                    <div className="col-span-2"><p className="text-sm text-gray-700">{fmtDate(b.booking_date)}</p></div>
+                    <div className="col-span-2"><p className="text-sm text-gray-600">{fmtTime(b.slot_start_time)} – {fmtTime(b.slot_end_time)}</p></div>
+                    <div className="col-span-1"><p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p></div>
+                    <div className="col-span-2"><StatusBadge status={b.status} /></div>
+                    <div className="col-span-2 flex items-center justify-end gap-2">
+                      {b.is_manual && <span className="text-[10px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-md">Manual</span>}
+                      <FiChevronRight size={14} className="text-gray-300 group-hover:text-emerald-500 transition shrink-0" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {/* Pagination */}
+              {pagination.total_pages > 1 && (
+                <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 bg-gray-50/50">
+                  <p className="text-xs text-gray-400">
+                    Page {pagination.page} of {pagination.total_pages} ({pagination.total} bookings)
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => goToPage(pagination.page - 1)} disabled={pagination.page <= 1} className="h-8 w-8 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-100 transition disabled:opacity-30">
+                      <FiChevronLeft size={14} />
+                    </button>
+                    <button onClick={() => goToPage(pagination.page + 1)} disabled={pagination.page >= pagination.total_pages} className="h-8 w-8 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-100 transition disabled:opacity-30">
+                      <FiChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </Layout>
   );
