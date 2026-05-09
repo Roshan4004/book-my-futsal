@@ -10,7 +10,7 @@
  * Wrap your <BrowserRouter> (or its children) with <AuthProvider>.
  */
 
-import React, { createContext, useContext, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useCallback, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE_URL } from '../config/api';
@@ -20,6 +20,7 @@ import {
   updateTokens,
   clearAuth,
   getUser,
+  updateUser,
   isAuthenticated as checkAuth,
   isRefreshExpired,
   getAccessExpiresIn,
@@ -50,6 +51,7 @@ export function AuthProvider({ children }) {
   const timerRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const [userSynced, setUserSynced] = useState(false);
 
   /**
    * Attempt a silent token refresh.
@@ -125,7 +127,10 @@ export function AuthProvider({ children }) {
 
   // ── On mount: validate session against backend, then start timer ─────────────
   useEffect(() => {
-    if (!checkAuth()) return;
+    if (!checkAuth()) {
+      setUserSynced(true);
+      return;
+    }
 
     // Pages that handle their own auth flow — don't redirect on failure
     const skipRedirectPaths = ['/login', '/register', '/verify-email'];
@@ -134,9 +139,23 @@ export function AuthProvider({ children }) {
     const validateSession = async () => {
       try {
         // The 401 interceptor will auto-refresh if access token is expired
-        await axios.get(`${API_BASE_URL}/accounts/auth/me/`, {
+        const res = await axios.get(`${API_BASE_URL}/accounts/auth/me/`, {
           headers: { Authorization: `Bearer ${getAccessToken()}` },
         });
+
+        // Sync user data from /me (handles role changes by admin)
+        if (res.data?.success && res.data?.data) {
+          const oldUser = getUser();
+          const newUser = res.data.data;
+          updateUser(newUser);
+
+          // If role changed, redirect to correct dashboard
+          if (oldUser && oldUser.role !== newUser.role) {
+            const dest = newUser.role === 'owner' ? '/owner/dashboard' : '/home';
+            navigate(dest, { replace: true });
+          }
+        }
+
         // Session is valid — start the refresh timer
         startTimer();
       } catch {
@@ -146,6 +165,8 @@ export function AuthProvider({ children }) {
         if (!shouldSkipRedirect) {
           navigate('/login', { replace: true });
         }
+      } finally {
+        setUserSynced(true);
       }
     };
 
@@ -177,6 +198,7 @@ export function AuthProvider({ children }) {
     startTimer,
     stopTimer,
     silentRefresh,
+    userSynced,
   };
 
   return (

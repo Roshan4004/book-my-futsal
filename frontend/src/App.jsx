@@ -19,6 +19,7 @@ import Contact from './pages/components/Contact';
 
 // Protected pages
 import OwnerDashboard from './pages/Owner/Dashboard';
+import FutsalOnboarding from './pages/Owner/FutsalOnboarding';
 import Onboarding from './pages/Onboarding/Onboarding';
 
 // Route guard
@@ -51,6 +52,16 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['owner']}>
                 <OwnerDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* ── Futsal Onboarding (owner-only) ───────────── */}
+          <Route
+            path="/futsal/onboarding"
+            element={
+              <ProtectedRoute allowedRoles={['owner']}>
+                <FutsalOnboarding />
               </ProtectedRoute>
             }
           />

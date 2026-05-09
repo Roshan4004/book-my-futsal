@@ -70,7 +70,7 @@ const Home = () => {
                 <input
                   type="text"
                   placeholder="Search by court name or location..."
-                  className="flex-1 bg-transparent py-3 text-white text-gray-900 outline-none placeholder:text-gray-500"
+                  className="flex-1 bg-transparent py-3 text-white outline-none placeholder:text-gray-500"
                 />
               </div>
               <button className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-600 to-green-700 border border-white/30 px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:from-indigo-600 hover:to-indigo-600">

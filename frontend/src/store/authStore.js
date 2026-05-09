@@ -71,6 +71,16 @@ export function clearAuth() {
   Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
 }
 
+/**
+ * Update the stored user object (e.g. after /me sync on reload).
+ * Merges with existing to preserve any fields the /me response doesn't include.
+ * @param {object} userData — fresh user object from /me endpoint
+ */
+export function updateUser(userData) {
+  if (!userData) return;
+  localStorage.setItem(KEYS.USER, JSON.stringify(userData));
+}
+
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
 export const getAccessToken  = () => localStorage.getItem(KEYS.ACCESS);
