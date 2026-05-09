@@ -127,7 +127,7 @@ const VerifyEmail = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-green-50 to-green-100">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-green-50 to-green-100 px-4 py-8">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-3xl shadow-2xl p-8 sm:p-10">
 

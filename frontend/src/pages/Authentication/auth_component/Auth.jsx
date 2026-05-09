@@ -45,7 +45,7 @@ const Auth = ({ type, onClick, error = null, loading = false, onGoogleClick, onF
   // and for submission On form submission we have used onSubmit event handler to call the handleSubmit function which will prevent the default form submission behavior and call the onClick function passed as a prop with the form data which can be used to perform login or registration based on the type prop.
 
   return (
-    <div className="min-h-screen flex items-center justify-center ">
+    <div className="min-h-screen flex items-center justify-center px-4 py-8 md:py-16">
       <div className="relative w-full max-w-5xl">
         {/* MAIN CARD */}
         <div className="grid md:grid-cols-2 bg-white rounded-3xl shadow-2xl overflow-hidden">

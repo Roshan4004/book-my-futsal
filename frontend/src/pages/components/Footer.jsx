@@ -56,8 +56,8 @@ const Footer = () => {
                         </div>
                     </div>
 
-                    {/* PLATFORM */}
-                    <div className="space-y-4">
+                    {/* PLATFORM (hidden on small screens) */}
+                    <div className="hidden sm:block space-y-4">
                         <h4 className="text-sm font-semibold uppercase tracking-wide text-gray-800">
                             Platform
                         </h4>

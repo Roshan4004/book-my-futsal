@@ -149,7 +149,16 @@ const NotificationPanel = () => {
 
       {/* ── Dropdown Panel ──────────────────────────────────────────────── */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 max-h-[70vh] bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-50 flex flex-col">
+        <>
+          {/* Mobile backdrop */}
+          <div className="fixed inset-0 z-40 bg-black/20 sm:hidden" onClick={() => setOpen(false)} />
+
+          {/* Panel: fixed center on mobile, absolute right on sm+ */}
+          <div className="
+            fixed inset-x-4 top-20 z-50 max-h-[75vh]
+            sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96
+            bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col
+          ">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gradient-to-r from-green-50 to-white">
             <h3 className="text-sm font-bold text-gray-800">Notifications</h3>
@@ -215,6 +224,7 @@ const NotificationPanel = () => {
             )}
           </div>
         </div>
+        </>
       )}
     </div>
   );
