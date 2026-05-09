@@ -10,6 +10,8 @@ from futsal.models import Futsal
 from accounts.permissions import IsOwner
 from accounts.exceptions import CustomDetailedError
 from slots_booking.models import SlotInstance
+from slots_booking.utilities.elapsed_marker import mark_elapsed_slots
+from slots_booking.utilities.booking_finalizer import finalize_elapsed_bookings
 from slots_booking.serializers.slot_serializers import (
     SlotInstanceSerializer,
     SlotInstanceCompactSerializer,
@@ -186,6 +188,8 @@ class OwnerSlotViewSet(viewsets.ViewSet):
         else:
             query_date = tomorrow
         
+        finalize_elapsed_bookings(futsal.pk, query_date)
+        mark_elapsed_slots(futsal.pk, query_date)
         slots = SlotInstance.objects.filter(
             futsal=futsal,
             date=query_date,
