@@ -180,6 +180,15 @@ CORS_ALLOW_CREDENTIALS = True
 
 FRONTEND_URL = getenv('FRONTEND_URL', 'http://localhost:5173')
 
+# ── Django Email (SMTP) — used for futsal/owner emails ──────────────────────
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = getenv('EXTERNAL_EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(getenv('EXTERNAL_EMAIL_PORT', '587'))
+EMAIL_USE_TLS = getenv('EXTERNAL_EMAIL_USE_TLS', 'true').lower() == 'true'
+EMAIL_HOST_USER = getenv('EXTERNAL_EMAIL_USER', '')
+EMAIL_HOST_PASSWORD = getenv('EXTERNAL_EMAIL_PASSWORD', '')
+DEFAULT_FROM_EMAIL = getenv('EXTERNAL_EMAIL_USER', 'noreply@bookmyfutsal.com')
+
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 

@@ -336,15 +336,14 @@ def _build_day_summary_text(target_date, result):
 
 
 def _send_daily_slot_email_async(futsal, target_date, result):
-    """Send async email to owner about new day's slots being generated."""
+    """Send async email to futsal contact about new day's slots being generated."""
     import threading
     
     def _send():
         try:
-            import os
             import datetime as dt
             from django.template.loader import render_to_string
-            from accounts.utilities.appwrite_helpers import send_email_appwrite
+            from accounts.utilities.django_email_helpers import send_email_django
             
             day_summary = _build_day_summary_text(target_date, result)
             merged_ranges = _merge_slot_ranges(result['slots'])
@@ -363,12 +362,10 @@ def _send_daily_slot_email_async(futsal, target_date, result):
             html = render_to_string('slots_booking/emails/daily_slots.html', context)
             subject = f"📅 New slots open: {target_date.strftime('%A, %b %d')} — {futsal.name}"
             
-            owner_id = str(futsal.owner.id)
-            user_unique = futsal.owner.email.split("@")[0] if futsal.owner.email else owner_id[:8]
-            email_id = f"SDly-{user_unique[:17]}-{dt.datetime.now().timestamp():.0f}"
-            
-            send_email_appwrite(email_id, subject, html, owner_id)
-            logger.info(f"[SlotEmail] Daily email sent to {futsal.owner.email} for {target_date}")
+            # Send to futsal contact email via Django SMTP
+            recipient = futsal.contact_email or futsal.owner.email
+            send_email_django(subject, html, recipient)
+            logger.info(f"[SlotEmail] Daily email sent to {recipient} for {target_date}")
             
         except Exception as e:
             logger.error(f"[SlotEmail] Failed to send daily email: {e}")
@@ -379,15 +376,14 @@ def _send_daily_slot_email_async(futsal, target_date, result):
 
 def _send_initial_slot_email(futsal, all_results):
     """
-    Send summary email to owner after initial slot generation.
+    Send summary email to futsal contact after initial slot generation.
     Already running in a background thread from generate_initial_slots,
     so this is synchronous (no extra thread needed).
     """
     try:
-        import os
         import datetime as dt
         from django.template.loader import render_to_string
-        from accounts.utilities.appwrite_helpers import send_email_appwrite
+        from accounts.utilities.django_email_helpers import send_email_django
         
         # Build summary for all 7 days
         total_open = 0
@@ -434,12 +430,10 @@ def _send_initial_slot_email(futsal, all_results):
         html = render_to_string('slots_booking/emails/initial_slots.html', context)
         subject = f"🎉 Your futsal is live! — {futsal.name}"
         
-        owner_id = str(futsal.owner.id)
-        user_unique = futsal.owner.email.split("@")[0] if futsal.owner.email else owner_id[:8]
-        email_id = f"SIni-{user_unique[:17]}-{dt.datetime.now().timestamp():.0f}"
-        
-        send_email_appwrite(email_id, subject, html, owner_id)
-        logger.info(f"[SlotEmail] Initial summary email sent to {futsal.owner.email}")
+        # Send to futsal contact email via Django SMTP
+        recipient = futsal.contact_email or futsal.owner.email
+        send_email_django(subject, html, recipient)
+        logger.info(f"[SlotEmail] Initial summary email sent to {recipient}")
         
     except Exception as e:
         logger.error(f"[SlotEmail] Failed to send initial email: {e}")
