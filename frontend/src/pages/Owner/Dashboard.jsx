@@ -1,167 +1,469 @@
 /**
- * Owner/Dashboard.jsx
- * -------------------
- * Owner dashboard with onboarding gate.
- * On mount: calls GET /futsal/me/profile/
- *   - If is_onboarding_complete === false → redirect to /futsal/onboarding
- *   - If onboarded → show dashboard content
+ * Owner/Dashboard.jsx — Full owner dashboard with progressive loading.
+ *   API 1: GET /futsal/me/dashboard/summary/   → stats + profile (instant)
+ *   API 2: GET /futsal/me/dashboard/activity/   → bookings + reviews (once)
+ *   API 3: GET /futsal/me/dashboard/slots/?date= → slot timeline (day nav only)
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FiCalendar, FiBarChart2, FiStar, FiDollarSign, FiMapPin, FiPhone, FiMail, FiCreditCard, FiChevronLeft, FiChevronRight, FiX, FiAlertCircle, FiClock, FiGrid, FiEdit2, FiBookOpen, FiMessageSquare, FiInbox } from 'react-icons/fi';
+import { HiOutlineRocketLaunch } from 'react-icons/hi2';
+import { IoWarningOutline } from 'react-icons/io5';
 import Layout from '../components/Layout';
 import { getUser } from '../../store/authStore';
-import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
-import { getImageUrl } from '../../services/appwrite';
+
+const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+const fmtTime = (t) => {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  const sfx = h >= 12 ? 'PM' : 'AM';
+  const hr = h % 12 || 12;
+  return m ? `${hr}:${m.toString().padStart(2,'0')} ${sfx}` : `${hr} ${sfx}`;
+};
+const fmtDate = (d) => {
+  if (!d) return '';
+  return new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+};
+const fmtMoney = (v) => (parseFloat(v)||0).toLocaleString('en-NP');
+const localISO = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+};
+const todayISO = () => localISO(new Date());
+
+const StatusBadge = ({status}) => {
+  const m = {pending:'bg-amber-100 text-amber-700 border-amber-200',payment_requested:'bg-blue-100 text-blue-700 border-blue-200',booked:'bg-emerald-100 text-emerald-700 border-emerald-200',completed:'bg-gray-100 text-gray-600 border-gray-200',cancelled:'bg-red-100 text-red-600 border-red-200'};
+  return <span className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold border ${m[status]||'bg-gray-100 text-gray-600 border-gray-200'}`}>{(status||'').replace('_',' ')}</span>;
+};
+const Stars = ({rating}) => <span className="inline-flex gap-0.5">{[1,2,3,4,5].map(i=><FiStar key={i} size={14} className={i<=rating?'text-amber-400 fill-amber-400':'text-gray-200'}/>)}</span>;
+const Skeleton = ({className=''}) => <div className={`animate-pulse bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl ${className}`}/>;
+
+const slotBoxStyle = (state) => ({
+  open:'bg-emerald-100 border-emerald-300 hover:bg-emerald-200 text-emerald-800',
+  booked:'bg-blue-100 border-blue-300 hover:bg-blue-200 text-blue-800',
+  pending:'bg-amber-100 border-amber-300 hover:bg-amber-200 text-amber-800',
+  blocked:'bg-red-100 border-red-200 hover:bg-red-200 text-red-700',
+  elapsed:'bg-gray-100 border-gray-200 text-gray-400',
+  payment_requested:'bg-violet-100 border-violet-300 hover:bg-violet-200 text-violet-800',
+}[state]||'bg-gray-100 border-gray-200 text-gray-500');
 
 const Dashboard = () => {
   const user = getUser();
-  const { logout } = useAuth();
   const navigate = useNavigate();
 
-  const [futsal, setFutsal] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [futsal,setFutsal] = useState(null);
+  const [stats,setStats] = useState(null);
+  const [schedules,setSchedules] = useState([]);
+  const [loadingSummary,setLoadingSummary] = useState(true);
+  const [error,setError] = useState(null);
 
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await api.get('/futsal/me/profile/');
-        if (res.data?.success) {
-          const data = res.data.data.futsal;
-          if (!data.is_onboarding_complete) {
-            navigate('/futsal/onboarding', { replace: true });
-            return;
-          }
-          setFutsal(data);
-        }
-      } catch (err) {
-        const msg = err?.response?.data?.message || 'Failed to load futsal profile';
-        setError(msg);
-      } finally {
-        setLoading(false);
+  const [slots,setSlots] = useState([]);
+  const [slotsDate,setSlotsDate] = useState(todayISO());
+  const [slotsTotal,setSlotsTotal] = useState(0);
+  const [slotsOpen,setSlotsOpen] = useState(0);
+  const [loadingSlots,setLoadingSlots] = useState(true);
+
+  const [recentBookings,setRecentBookings] = useState([]);
+  const [recentReviews,setRecentReviews] = useState([]);
+  const [loadingActivity,setLoadingActivity] = useState(true);
+
+  // Slot popup state
+  const [selectedSlot,setSelectedSlot] = useState(null);
+  const [slotActioning,setSlotActioning] = useState(false);
+
+  const [goingLive,setGoingLive] = useState(false);
+
+  // Slot action handler (block/unblock)
+  const handleSlotAction = async (slotId, action) => {
+    setSlotActioning(true);
+    try {
+      const res = await api.post('/futsal/me/dashboard/slot-action/', { slot_id: slotId, action });
+      if (res.data?.success) {
+        setSlots(prev => prev.map(s => s.id === slotId ? { ...s, state: res.data.data.state, blocked_reason: res.data.data.blocked_reason } : s));
+        setSlotsOpen(prev => action === 'block' ? prev - 1 : prev + 1);
+        setSelectedSlot(null);
       }
-    };
-    fetchProfile();
+    } catch(_){}
+    setSlotActioning(false);
+  };
+
+  // Manual booking handler
+  const handleManualBook = async (slotId) => {
+    setSlotActioning(true);
+    try {
+      const res = await api.post('/slots/bookings/owner/manual/', { slot_id: slotId });
+      if (res.data?.success) {
+        setSlots(prev => prev.map(s => s.id === slotId ? { ...s, state: 'booked', booking_customer: 'Walk-in' } : s));
+        setSlotsOpen(prev => prev - 1);
+        setSelectedSlot(null);
+      }
+    } catch(_){}
+    setSlotActioning(false);
+  };
+
+  // ── API 1: Summary ──────────────────────────────
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await api.get('/futsal/me/dashboard/summary/');
+        if (res.data?.success) {
+          const d = res.data.data;
+          if (!d.futsal.is_onboarding_complete) { navigate('/futsal/onboarding',{replace:true}); return; }
+          setFutsal(d.futsal); setStats(d.stats); setSchedules(d.schedules||[]);
+        }
+      } catch(e) { setError(e?.response?.data?.message||'Failed to load dashboard'); }
+      setLoadingSummary(false);
+    })();
   }, [navigate]);
 
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center space-y-4">
-            <div className="h-12 w-12 rounded-full border-4 border-green-200 border-t-green-600 animate-spin mx-auto" />
-            <p className="text-gray-500 font-medium">Loading dashboard...</p>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  // ── API 2: Activity (bookings+reviews, once) ────
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await api.get('/futsal/me/dashboard/activity/');
+        if (res.data?.success) {
+          const d = res.data.data;
+          setRecentBookings(d.recent_bookings||[]);
+          setRecentReviews(d.recent_reviews||[]);
+          // Also set initial slots from this call
+          setSlots(d.slots||[]); setSlotsDate(d.date); setSlotsTotal(d.slots_total); setSlotsOpen(d.slots_open);
+          setLoadingSlots(false);
+        }
+      } catch(_){}
+      setLoadingActivity(false);
+    })();
+  }, []);
 
-  if (error) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center space-y-4 max-w-md mx-auto px-6">
-            <div className="h-16 w-16 rounded-full bg-red-100 flex items-center justify-center mx-auto">
-              <svg className="h-8 w-8 text-red-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
-              </svg>
-            </div>
-            <p className="text-gray-600">{error}</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-6 py-2 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 transition"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  // ── API 3: Slots only (for day nav) ─────────────
+  const loadSlots = useCallback(async (dateStr) => {
+    setLoadingSlots(true);
+    try {
+      const res = await api.get(`/futsal/me/dashboard/slots/?date=${dateStr}`);
+      if (res.data?.success) {
+        const d = res.data.data;
+        setSlots(d.slots||[]); setSlotsDate(d.date); setSlotsTotal(d.slots_total); setSlotsOpen(d.slots_open);
+      }
+    } catch(_){}
+    setLoadingSlots(false);
+  },[]);
+
+  const navigateDay = (offset) => {
+    const d = new Date(slotsDate + 'T12:00:00');
+    d.setDate(d.getDate() + offset);
+    const iso = localISO(d);
+    setSlotsDate(iso);
+    loadSlots(iso);
+  };
+
+  const handleGoLive = async () => {
+    setGoingLive(true);
+    try {
+      const res = await api.post('/futsal/me/go-live/');
+      if (res.data?.success) setFutsal(p=>({...p,publish_status:'active',publish_status_display:'Active'}));
+    } catch(_){}
+    setGoingLive(false);
+  };
+
+  if (loadingSummary) return (
+    <Layout><div className="flex items-center justify-center min-h-[60vh]"><div className="text-center space-y-4"><div className="h-12 w-12 rounded-full border-4 border-green-200 border-t-green-600 animate-spin mx-auto"/><p className="text-gray-500 font-medium">Loading dashboard...</p></div></div></Layout>
+  );
+  if (error) return (
+    <Layout><div className="flex items-center justify-center min-h-[60vh]"><div className="text-center space-y-4 max-w-md mx-auto px-6"><FiAlertCircle size={40} className="text-red-400 mx-auto"/><p className="text-gray-600">{error}</p><button onClick={()=>window.location.reload()} className="px-6 py-2 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 transition">Retry</button></div></div></Layout>
+  );
+
+  const isLive = futsal?.publish_status==='active';
+  const isToday = slotsDate===todayISO();
 
   return (
     <Layout>
-      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
 
-        {/* ── Header ────────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        {/* ═══ HEADER ═══════════════════════════════════ */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-6">
           <div>
-            <h1 className="text-3xl font-extrabold bg-gradient-to-r from-green-600 to-green-800 bg-clip-text text-transparent">
-              {futsal?.name || 'Dashboard'}
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">
-              Welcome back, {user?.full_name || user?.username || 'Owner'}!
-            </p>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-900">{futsal?.name||'Dashboard'}</h1>
+            <p className="text-sm text-gray-400 mt-0.5">Welcome back, {user?.full_name||'Owner'}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold ${
-              futsal?.publish_status === 'active'
-                ? 'bg-green-100 text-green-700'
-                : 'bg-amber-100 text-amber-700'
-            }`}>
-              <span className={`h-2 w-2 rounded-full ${futsal?.publish_status === 'active' ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
-              {futsal?.publish_status_display || futsal?.publish_status}
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${isLive?'bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/20':'bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/20'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${isLive?'bg-emerald-500 animate-pulse':'bg-amber-500'}`}/>
+              {futsal?.publish_status_display}
             </span>
           </div>
         </div>
 
-        {/* ── Summary Cards ─────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Main Image */}
-          {futsal?.main_image_url && (
-            <div className="sm:col-span-2 lg:col-span-1 rounded-2xl overflow-hidden border border-green-100 shadow-md">
-              <img
-                src={futsal.main_image_url}
-                alt={futsal.name}
-                className="w-full h-40 object-cover"
-              />
+        {/* ═══ GO-LIVE BANNER ═══════════════════════════ */}
+        {!isLive && futsal?.is_onboarding_complete && (
+          <div className="mb-6 rounded-2xl overflow-hidden" style={{background:'linear-gradient(135deg, #059669 0%, #047857 50%, #065f46 100%)'}}>
+            <div className="px-6 py-6 sm:py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="text-white">
+                <h2 className="text-lg font-bold flex items-center gap-2"><HiOutlineRocketLaunch size={20}/> Ready to Go Live!</h2>
+                <p className="text-emerald-200 text-sm mt-1 max-w-md">Your futsal setup is complete. Go live to start accepting bookings.</p>
+              </div>
+              <button onClick={handleGoLive} disabled={goingLive} className="px-8 py-3 rounded-xl bg-white text-emerald-700 font-bold text-sm shadow-lg hover:shadow-xl active:scale-[0.97] transition-all disabled:opacity-50 whitespace-nowrap">
+                {goingLive?'Going Live...':'Go Live Now →'}
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Price */}
-          <div className="rounded-2xl bg-gradient-to-br from-green-50 to-green-100 border border-green-200 p-5">
-            <p className="text-xs uppercase tracking-wider text-green-600 font-semibold mb-2">Price / Hour</p>
-            <p className="text-2xl font-extrabold text-gray-800">Rs. {futsal?.price_per_hour || '—'}</p>
+        {/* ═══ STATS ROW ═══════════════════════════════ */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          {[
+            {Icon:FiCalendar, label:"Today's Bookings", value:stats?.todays_bookings??'—', sub:`${stats?.todays_open_slots??0}/${stats?.todays_total_slots??0} slots open`, gradient:'from-emerald-500 to-teal-600'},
+            {Icon:FiBarChart2, label:'Total Bookings', value:stats?.total_bookings??'—', sub:stats?.pending_bookings?`${stats.pending_bookings} pending action`:'All caught up', gradient:'from-blue-500 to-indigo-600', alert:stats?.pending_bookings},
+            {Icon:FiStar, label:'Rating', value:stats?.avg_rating?`${stats.avg_rating}/5`:'N/A', sub:`${stats?.total_reviews??0} reviews`, gradient:'from-amber-500 to-orange-600'},
+            {Icon:FiDollarSign, label:'Revenue', value:`Rs. ${fmtMoney(stats?.revenue_this_month)}`, sub:`Total: Rs. ${fmtMoney(stats?.revenue_total)}`, extra:stats?.revenue_expected>0?`Expected: Rs. ${fmtMoney(stats?.revenue_expected)}`:null, gradient:'from-violet-500 to-purple-600'},
+          ].map((c,i) => (
+            <div key={i} className="relative group rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+              {c.alert>0 && <span className="absolute top-2 right-2 z-10 h-5 min-w-[20px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm animate-bounce">{c.alert}</span>}
+              <div className={`h-1 bg-gradient-to-r ${c.gradient}`}/>
+              <div className="px-4 py-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <c.Icon size={16} className="text-gray-500"/>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-gray-400">{c.label}</span>
+                </div>
+                <p className="text-xl sm:text-2xl font-extrabold text-gray-900">{c.value}</p>
+                <p className="text-[11px] text-gray-400 mt-1">{c.sub}</p>
+                {c.extra && <p className="text-[10px] text-violet-500 font-semibold mt-0.5">{c.extra}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* ═══ MAIN GRID ═══════════════════════════════ */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-5 mb-6">
+
+          {/* ── SLOT GRID (3/5 width) ─────────────────── */}
+          <div className="lg:col-span-3 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
+              <div>
+                <h3 className="text-sm font-bold text-gray-800">Slots</h3>
+                {!loadingSlots && slots.length>0 && <p className="text-[10px] text-gray-400 mt-0.5">{slotsTotal} total · {slotsOpen} open</p>}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button onClick={()=>navigateDay(-1)} className="h-7 w-7 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-50 hover:text-gray-600 active:bg-gray-100 transition"><FiChevronLeft size={14}/></button>
+                <span className={`text-xs font-semibold px-2 py-1 rounded-md min-w-[100px] text-center ${isToday?'bg-emerald-50 text-emerald-700':'bg-gray-50 text-gray-600'}`}>
+                  {isToday?'Today':fmtDate(slotsDate)}
+                </span>
+                <button onClick={()=>navigateDay(1)} className="h-7 w-7 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-50 hover:text-gray-600 active:bg-gray-100 transition"><FiChevronRight size={14}/></button>
+              </div>
+            </div>
+            <div className="flex-1 p-4">
+              {loadingSlots ? (
+                <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">{[...Array(12)].map((_,i)=><Skeleton key={i} className="h-14"/>)}</div>
+              ) : slots.length===0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-gray-300">
+                  <FiInbox size={32} className="mb-2"/>
+                  <p className="text-sm font-medium">No slots for this day</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+                  {slots.map(s => (
+                    <button
+                      key={s.id}
+                      onClick={()=>setSelectedSlot(s)}
+                      title={s.state==='payment_requested'?'Payment Req.':s.state.charAt(0).toUpperCase()+s.state.slice(1)}
+                      className={`group relative rounded-xl border-2 p-2.5 text-center cursor-pointer transition-all active:scale-95 ${slotBoxStyle(s.state)}`}
+                    >
+                      <p className="text-xs font-bold leading-tight">{fmtTime(s.start_time)}</p>
+                      <p className="text-[10px] opacity-60">to {fmtTime(s.end_time)}</p>
+                      {s.booking_customer && <p className="text-[9px] mt-0.5 truncate opacity-70">{s.booking_customer}</p>}
+                      <span className="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition bg-gray-800 text-white text-[9px] px-1.5 py-0.5 rounded-md whitespace-nowrap pointer-events-none z-10">
+                        {s.state==='payment_requested'?'Payment Req.':s.state}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Location */}
-          <div className="rounded-2xl bg-gradient-to-br from-green-50 to-green-100 border border-green-200 p-5">
-            <p className="text-xs uppercase tracking-wider text-green-600 font-semibold mb-2">Location</p>
-            <p className="text-sm font-medium text-gray-700">{futsal?.location || '—'}</p>
-          </div>
-
-          {/* Gallery count */}
-          <div className="rounded-2xl bg-gradient-to-br from-green-50 to-green-100 border border-green-200 p-5">
-            <p className="text-xs uppercase tracking-wider text-green-600 font-semibold mb-2">Gallery</p>
-            <p className="text-2xl font-extrabold text-gray-800">{futsal?.images?.length || 0} <span className="text-sm font-normal text-gray-500">photos</span></p>
+          {/* ── RECENT BOOKINGS (2/5 width) ────────────── */}
+          <div className="lg:col-span-2 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-gray-800">Recent Bookings</h3>
+                {stats?.pending_bookings>0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 text-orange-500 text-[10px] font-bold ring-1 ring-orange-200">
+                    <span className="h-1 w-1 rounded-full bg-orange-400 animate-pulse"/>
+                    {stats.pending_bookings}
+                  </span>
+                )}
+              </div>
+              <button onClick={()=>navigate('/owner/bookings')} className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition">View All <FiChevronRight size={12}/></button>
+            </div>
+            <div className="flex-1 p-3 overflow-y-auto" style={{maxHeight:'380px'}}>
+              {loadingActivity ? (
+                <div className="space-y-2">{[1,2,3].map(i=><Skeleton key={i} className="h-16 w-full"/>)}</div>
+              ) : recentBookings.length===0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-gray-300">
+                  <FiBookOpen size={32} className="mb-2"/>
+                  <p className="text-sm font-medium">No bookings yet</p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {recentBookings.map(b => (
+                    <div key={b.id} onClick={()=>navigate(`/owner/bookings?booking_id=${b.id}`)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 transition cursor-pointer">
+                      <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center text-emerald-600 text-xs font-bold shrink-0">
+                        {(b.customer_name||'W')[0].toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-800 truncate">{b.customer_name}</p>
+                        <p className="text-[11px] text-gray-400">{fmtDate(b.booking_date)} · {fmtTime(b.slot_start_time)}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <StatusBadge status={b.status}/>
+                        <p className="text-[10px] text-gray-400 mt-0.5">Rs.{fmtMoney(b.final_price)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* ── Quick Info ─────────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-3">
-            <h3 className="text-sm font-bold text-gray-700">Contact Info</h3>
-            <div className="space-y-1 text-sm text-gray-600">
-              <p>📞 {futsal?.contact_phone || '—'}</p>
-              <p>✉️ {futsal?.contact_email || '—'}</p>
+        {/* ═══ BOTTOM GRID: REVIEWS + DETAILS ══════════ */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 mb-6">
+
+          {/* ── REVIEWS ────────────────────────────────── */}
+          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
+              <h3 className="text-sm font-bold text-gray-800">Latest Reviews</h3>
+              <button onClick={()=>navigate('/owner/reviews')} className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition">View All <FiChevronRight size={12}/></button>
+            </div>
+            <div className="flex-1 p-4 overflow-y-auto" style={{maxHeight:'320px'}}>
+              {loadingActivity ? (
+                <div className="space-y-3">{[1,2,3].map(i=><Skeleton key={i} className="h-16 w-full"/>)}</div>
+              ) : recentReviews.length===0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-gray-300">
+                  <FiMessageSquare size={32} className="mb-2"/>
+                  <p className="text-sm font-medium">No reviews yet</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {recentReviews.map(r => (
+                    <div key={r.id} className="px-4 py-3 rounded-xl bg-gray-50/70">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-sm font-bold text-gray-700">{r.customer_name}</span>
+                        <Stars rating={r.rating}/>
+                      </div>
+                      {r.review_text && <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{r.review_text}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-5 space-y-3">
-            <h3 className="text-sm font-bold text-gray-700">Schedule</h3>
-            <div className="text-sm text-gray-600">
-              {futsal?.weekly_schedules?.length
-                ? `${futsal.weekly_schedules.filter(s => s.is_active).length} active days`
-                : 'Not configured'}
+
+          {/* ── FUTSAL DETAILS ─────────────────────────── */}
+          <div className="rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
+              <h3 className="text-sm font-bold text-gray-800">Venue Details</h3>
+              <button onClick={()=>navigate('/futsal/onboarding')} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11}/> Edit</button>
+            </div>
+            <div className="p-5 flex-1">
+              {futsal?.main_image_url && (
+                <img src={futsal.main_image_url} alt={futsal.name} className="w-full h-36 object-cover rounded-xl mb-4"/>
+              )}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-sm">
+                {[
+                  [FiMapPin,'Location', futsal?.location],
+                  [FiDollarSign,'Price', `Rs. ${futsal?.price_per_hour||'—'}/hr`],
+                  [FiPhone,'Phone', futsal?.contact_phone],
+                  [FiMail,'Email', futsal?.contact_email],
+                  [FiCreditCard,'Min Payment', `Rs. ${futsal?.min_booking_payment||'0'}`],
+                ].map(([Icon,label,val],i) => val && (
+                  <div key={i} className="flex items-start gap-2.5">
+                    <Icon size={15} className="text-gray-400 shrink-0 mt-0.5"/>
+                    <div className="min-w-0">
+                      <p className="text-[10px] text-gray-400 uppercase tracking-wide">{label}</p>
+                      <p className="text-gray-700 font-medium truncate">{val}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Coming soon footer */}
-        <div className="text-center py-8 text-sm text-gray-400">
-          Full dashboard with analytics, bookings & management — coming soon.
+        {/* ═══ WEEKLY SCHEDULE (full width bottom) ═════ */}
+        <div className="rounded-2xl bg-white border border-gray-100 shadow-sm mb-6">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
+            <h3 className="text-sm font-bold text-gray-800">Weekly Schedule</h3>
+            <button onClick={()=>navigate('/futsal/onboarding')} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11}/> Edit Schedule</button>
+          </div>
+          <div className="p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+              {schedules.map(s => (
+                <div key={s.day_of_week} className={`rounded-xl p-3 text-center border transition ${s.is_active?'bg-emerald-50 border-emerald-200':'bg-gray-50 border-gray-200 opacity-50'}`}>
+                  <p className="text-xs font-bold text-gray-700 mb-1">{DAY_NAMES[s.day_of_week]}</p>
+                  {s.is_active ? (
+                    <>
+                      <p className="text-xs text-emerald-700 font-semibold">{fmtTime(s.opening_time)}</p>
+                      <p className="text-[10px] text-gray-300 my-0.5">to</p>
+                      <p className="text-xs text-emerald-700 font-semibold">{fmtTime(s.closing_time)}</p>
+                      {s.price_per_hour && <p className="text-[10px] text-gray-500 mt-1 font-semibold">Rs.{s.price_per_hour}</p>}
+                    </>
+                  ) : <p className="text-xs text-gray-400 py-2">Closed</p>}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
+
+        {/* ═══ SLOT DETAIL POPUP ══════════════════════════ */}
+        {selectedSlot && (() => {
+          const isPast = slotsDate < todayISO();
+          const canAct = !isPast && !slotActioning;
+          return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={()=>setSelectedSlot(null)}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4" onClick={e=>e.stopPropagation()}>
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-gray-900">Slot Details</h3>
+                <button onClick={()=>setSelectedSlot(null)} className="h-8 w-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400"><FiX size={18}/></button>
+              </div>
+              <div className="space-y-2.5 text-sm">
+                <div className="flex justify-between"><span className="text-gray-400">Time</span><span className="font-semibold text-gray-800">{fmtTime(selectedSlot.start_time)} – {fmtTime(selectedSlot.end_time)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-400">Date</span><span className="font-medium text-gray-700">{fmtDate(slotsDate)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-400">Status</span><span className={`capitalize font-semibold ${{open:'text-emerald-600',booked:'text-blue-600',pending:'text-amber-600',blocked:'text-red-600',elapsed:'text-gray-400',payment_requested:'text-violet-600'}[selectedSlot.state]||'text-gray-500'}`}>{selectedSlot.state==='payment_requested'?'Payment Requested':selectedSlot.state}</span></div>
+                <div className="flex justify-between"><span className="text-gray-400">Price</span><span className="font-medium text-gray-700">Rs. {selectedSlot.price}</span></div>
+                {selectedSlot.booking_customer && <div className="flex justify-between"><span className="text-gray-400">Customer</span><span className="font-medium text-gray-700">{selectedSlot.booking_customer}</span></div>}
+                {selectedSlot.blocked_reason && <div className="flex justify-between"><span className="text-gray-400">Reason</span><span className="font-medium text-gray-600">{selectedSlot.blocked_reason}</span></div>}
+              </div>
+
+              {/* Actions — only for today/future, not elapsed/completed */}
+              {isPast ? (
+                <p className="text-xs text-center text-gray-400 pt-2">Past slots cannot be modified.</p>
+              ) : (
+                <div className="flex gap-2 pt-2">
+                  {selectedSlot.state==='open' && (
+                    <>
+                      <button onClick={()=>handleManualBook(selectedSlot.id)} disabled={!canAct} className="flex-1 py-2.5 rounded-xl bg-blue-50 text-blue-600 font-semibold text-sm border border-blue-200 hover:bg-blue-100 transition disabled:opacity-50">
+                        {slotActioning?'Booking...':'Manual Book'}
+                      </button>
+                      <button onClick={()=>handleSlotAction(selectedSlot.id,'block')} disabled={!canAct} className="flex-1 py-2.5 rounded-xl bg-red-50 text-red-600 font-semibold text-sm border border-red-200 hover:bg-red-100 transition disabled:opacity-50">
+                        {slotActioning?'...':'Block'}
+                      </button>
+                    </>
+                  )}
+                  {selectedSlot.state==='blocked' && (
+                    <button onClick={()=>handleSlotAction(selectedSlot.id,'unblock')} disabled={!canAct} className="flex-1 py-2.5 rounded-xl bg-emerald-50 text-emerald-600 font-semibold text-sm border border-emerald-200 hover:bg-emerald-100 transition disabled:opacity-50">
+                      {slotActioning?'Unblocking...':'Unblock Slot'}
+                    </button>
+                  )}
+                  <button onClick={()=>setSelectedSlot(null)} className="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-semibold text-sm hover:bg-gray-200 transition">Close</button>
+                </div>
+              )}
+            </div>
+          </div>
+          );
+        })()}
       </div>
     </Layout>
   );
