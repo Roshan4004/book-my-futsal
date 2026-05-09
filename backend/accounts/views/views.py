@@ -513,6 +513,7 @@ class AuthViewSet(viewsets.ViewSet):
         
         serializer = OnboardingDetailSerializer({
             'full_name': user.full_name or '',
+            'username': user.username,
             'phone_number': user.phone_number or '',
             'address': user.address or '',
             'profile_photo_url': user.profile_photo_url,

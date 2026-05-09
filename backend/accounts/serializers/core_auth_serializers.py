@@ -659,6 +659,7 @@ class OnboardingDetailSerializer(serializers.Serializer):
     Returns current user state and required field flags.
     """
     full_name = serializers.CharField(help_text="User full name")
+    username = serializers.CharField(help_text="Auto-generated username")
     phone_number = serializers.CharField(allow_blank=True, help_text="User phone number")
     address = serializers.CharField(allow_blank=True, help_text="User address")
     profile_photo_url = serializers.URLField(allow_blank=True, allow_null=True, help_text="Profile photo URL")
