@@ -238,32 +238,92 @@ class OwnerBookingViewSet(viewsets.GenericViewSet):
             
     @extend_schema(
         summary="List futsal bookings",
-        description="Lists all bookings for the owner's futsal.",
+        description=(
+            "Lists bookings for the owner's futsal with powerful filtering.\n"
+            "Supports: status, date range, customer search, ordering, pagination."
+        ),
+        parameters=[
+            OpenApiParameter('status', OpenApiTypes.STR, description='Filter by status: pending, booked, completed, cancelled, payment_requested'),
+            OpenApiParameter('date_from', OpenApiTypes.DATE, description='Start date (YYYY-MM-DD)'),
+            OpenApiParameter('date_to', OpenApiTypes.DATE, description='End date (YYYY-MM-DD)'),
+            OpenApiParameter('search', OpenApiTypes.STR, description='Search by customer name'),
+            OpenApiParameter('ordering', OpenApiTypes.STR, description='Order by: -created_at (default), created_at, -booking_date, booking_date, -final_price, final_price'),
+            OpenApiParameter('page', OpenApiTypes.INT, description='Page number (default: 1)'),
+            OpenApiParameter('page_size', OpenApiTypes.INT, description='Items per page (default: 20, max: 50)'),
+        ],
         responses={200: BookingListResponseSerializer}
     )
     @action(detail=False, methods=['get'], url_path='list')
     def owner_list(self, request):
-        """List all bookings for owner's futsal."""
+        """List all bookings for owner's futsal with filters."""
         self.check_futsal_ownership()
+        futsal = request.user.futsal
+
+        # Lazy finalize bookings for today
+        from datetime import date as date_cls
+        from slots_booking.utilities.booking_finalizer import finalize_elapsed_bookings
+        finalize_elapsed_bookings(futsal.pk, date_cls.today())
+
         queryset = self.get_queryset()
-        
-        for booking in queryset:
-            check_and_expire_booking(booking)
-            
-        queryset = self.get_queryset()
-        
+
+        # ── Filters ───────────────────────────────────
         status_filter = request.query_params.get('status')
         if status_filter:
             queryset = queryset.filter(status=status_filter)
-            
-        bookings = BookingListSerializer(queryset, many=True).data
-        
+
+        date_from = request.query_params.get('date_from')
+        if date_from:
+            queryset = queryset.filter(booking_date__gte=date_from)
+
+        date_to = request.query_params.get('date_to')
+        if date_to:
+            queryset = queryset.filter(booking_date__lte=date_to)
+
+        search = request.query_params.get('search', '').strip()
+        if search:
+            from django.db.models import Q
+            queryset = queryset.filter(
+                Q(customer__full_name__icontains=search) |
+                Q(customer__email__icontains=search) |
+                Q(customer__phone_number__icontains=search)
+            )
+
+        # ── Ordering ──────────────────────────────────
+        ordering = request.query_params.get('ordering', '-created_at')
+        allowed = ['created_at', '-created_at', 'booking_date', '-booking_date', 'final_price', '-final_price']
+        if ordering in allowed:
+            queryset = queryset.order_by(ordering)
+        else:
+            queryset = queryset.order_by('-created_at')
+
+        # ── Counts (before pagination) ────────────────
+        total = queryset.count()
+
+        # ── Pagination ────────────────────────────────
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+        try:
+            page_size = min(50, max(1, int(request.query_params.get('page_size', 20))))
+        except (ValueError, TypeError):
+            page_size = 20
+
+        start = (page - 1) * page_size
+        end = start + page_size
+        page_qs = queryset[start:end]
+
+        bookings = BookingListSerializer(page_qs, many=True).data
+
         return Response({
             'success': True,
-            'message': 'Bookings fetched successfully.',
+            'message': f'{total} booking(s) found.',
             'data': {
                 'bookings': bookings,
-                'total': len(bookings)
+                'total': total,
+                'page': page,
+                'page_size': page_size,
+                'total_pages': (total + page_size - 1) // page_size if total else 1,
             }
         })
 
