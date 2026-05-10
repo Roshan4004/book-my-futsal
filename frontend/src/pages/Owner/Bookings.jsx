@@ -7,6 +7,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { FiChevronLeft, FiChevronRight, FiSearch, FiFilter, FiCalendar, FiX, FiInbox, FiUser, FiClock, FiDollarSign } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import api from '../../services/api';
+import { useSSE } from '../../hooks/useSSE';
 
 /* ── Helpers ──────────────────────────────────────── */
 const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
@@ -103,17 +104,33 @@ const Bookings = () => {
   useEffect(() => { fetchBookings(1); }, [fetchBookings]);
 
   // ── Fetch detail ───────────────────────────────────
-  useEffect(() => {
-    if (!bookingId) { setDetail(null); return; }
-    (async () => {
-      setDetailLoading(true);
-      try {
-        const res = await api.get(`/slots/bookings/owner/${bookingId}/`);
-        if (res.data?.success) setDetail(res.data.data);
-      } catch { setDetail(null); }
-      setDetailLoading(false);
-    })();
-  }, [bookingId]);
+  const fetchDetail = useCallback(async (id) => {
+    if (!id) { setDetail(null); return; }
+    setDetailLoading(true);
+    try {
+      const res = await api.get(`/slots/bookings/owner/${id}/`);
+      if (res.data?.success) setDetail(res.data.data);
+    } catch { setDetail(null); }
+    setDetailLoading(false);
+  }, []);
+
+  useEffect(() => { fetchDetail(bookingId); }, [bookingId, fetchDetail]);
+
+  // ── SSE — refetch on booking changes (list + detail) ─
+  const paginationRef = React.useRef(pagination);
+  paginationRef.current = pagination;
+  const bookingIdRef = React.useRef(bookingId);
+  bookingIdRef.current = bookingId;
+
+  const onBookingsChange = useCallback(() => {
+    fetchBookings(paginationRef.current.page);
+    if (bookingIdRef.current) fetchDetail(bookingIdRef.current);
+  }, [fetchBookings, fetchDetail]);
+
+  useSSE({
+    enabled: true,
+    onBookingsChange,
+  });
 
   const goToPage = (p) => { if (p >= 1 && p <= pagination.total_pages) fetchBookings(p); };
 

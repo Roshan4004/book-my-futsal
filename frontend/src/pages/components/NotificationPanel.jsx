@@ -8,6 +8,7 @@ import {
   IoCloseCircle,
 } from 'react-icons/io5';
 import api from '../../services/api';
+import { useSSE } from '../../hooks/useSSE';
 
 /**
  * Category → visual treatment mapping.
@@ -79,12 +80,15 @@ const NotificationPanel = () => {
     }
   }, []);
 
-  // Fetch on mount + poll every 30s for unread count
+  // Fetch on mount
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
   }, [fetchNotifications]);
+
+  // SSE: real-time notification updates
+  useSSE({
+    onNotificationsChange: fetchNotifications,
+  });
 
   // Re-fetch when panel opens
   useEffect(() => {
