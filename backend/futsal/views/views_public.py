@@ -84,36 +84,130 @@ class PublicFutsalViewSet(viewsets.ViewSet):
         })
 
     @extend_schema(
-        summary="Search futsals",
-        description="Search active futsals by name or location. Max 10 results.",
+        summary="Search & filter futsals",
+        description=(
+            "Search active futsals with filters, sorting, and pagination.\n\n"
+            "**Sort:** rating (default), price_asc, price_desc, reviews, popular, newest\n"
+            "**Filters:** available (today/tomorrow/YYYY-MM-DD), no_advance, price_min, price_max, has_reviews\n"
+            "**Pagination:** page (1-indexed), 10 results per page"
+        ),
         parameters=[
-            OpenApiParameter(
-                'q', OpenApiTypes.STR, OpenApiParameter.QUERY,
-                description='Search query (court name or location)',
-                required=False,
-            ),
+            OpenApiParameter('q', OpenApiTypes.STR, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('sort', OpenApiTypes.STR, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('available', OpenApiTypes.STR, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('no_advance', OpenApiTypes.BOOL, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('price_min', OpenApiTypes.NUMBER, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('price_max', OpenApiTypes.NUMBER, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('has_reviews', OpenApiTypes.BOOL, OpenApiParameter.QUERY, required=False),
+            OpenApiParameter('page', OpenApiTypes.INT, OpenApiParameter.QUERY, required=False),
         ],
         responses={200: SearchResponseSerializer},
     )
     @action(detail=False, methods=['get'], url_path='search')
     def search(self, request):
-        """Search futsals by name or location."""
-        q = request.query_params.get('q', '').strip()
+        """Search futsals with filters, sorting, and pagination."""
+        from datetime import date, datetime, timedelta
+        from django.db.models import Count, Exists, OuterRef
+        from django.utils import timezone
+        from slots_booking.models import SlotInstance
 
+        params = request.query_params
+        q = params.get('q', '').strip()
+        sort = params.get('sort', 'rating').strip()
+        available = params.get('available', '').strip()
+        no_advance = params.get('no_advance', '').lower() in ('true', '1')
+        price_min = params.get('price_min', '')
+        price_max = params.get('price_max', '')
+        has_reviews = params.get('has_reviews', '').lower() in ('true', '1')
+        page = max(int(params.get('page', 1)), 1) if params.get('page', '').isdigit() else 1
+
+        PAGE_SIZE = 10
         qs = self._active_futsals()
 
+        # ── Text search ──────────────────────────────────────
         if q:
-            qs = qs.filter(
-                Q(name__icontains=q) | Q(location__icontains=q)
-            )
+            qs = qs.filter(Q(name__icontains=q) | Q(location__icontains=q))
 
-        results = list(qs.order_by('-avg_rating')[:10])
+        # ── Availability filter ──────────────────────────────
+        if available:
+            today = timezone.localdate()
+            now_time = timezone.localtime().time()
+
+            if available == 'today':
+                target_date = today
+            elif available == 'tomorrow':
+                target_date = today + timedelta(days=1)
+            else:
+                try:
+                    target_date = datetime.strptime(available, '%Y-%m-%d').date()
+                except ValueError:
+                    target_date = None
+
+            if target_date:
+                slot_filter = SlotInstance.objects.filter(
+                    futsal=OuterRef('pk'),
+                    date=target_date,
+                    state='open',
+                )
+                # For today, only show slots that haven't started yet
+                if target_date == today:
+                    slot_filter = slot_filter.filter(start_time__gt=now_time)
+
+                qs = qs.filter(Exists(slot_filter))
+
+        # ── No advance payment ───────────────────────────────
+        if no_advance:
+            qs = qs.filter(min_booking_payment=0)
+
+        # ── Price range ──────────────────────────────────────
+        if price_min:
+            try:
+                qs = qs.filter(price_per_hour__gte=float(price_min))
+            except ValueError:
+                pass
+        if price_max:
+            try:
+                qs = qs.filter(price_per_hour__lte=float(price_max))
+            except ValueError:
+                pass
+
+        # ── Has reviews ──────────────────────────────────────
+        if has_reviews:
+            qs = qs.filter(total_reviews__gt=0)
+
+        # ── Sorting ──────────────────────────────────────────
+        SORT_MAP = {
+            'rating': ['-avg_rating', '-total_reviews'],
+            'price_asc': ['price_per_hour'],
+            'price_desc': ['-price_per_hour'],
+            'reviews': ['-total_reviews', '-avg_rating'],
+            'newest': ['-created_at'],
+        }
+
+        if sort == 'popular':
+            from slots_booking.models import Booking
+            qs = qs.annotate(
+                booking_count=Count(
+                    'bookings',
+                    filter=Q(bookings__status__in=['booked', 'completed']),
+                )
+            ).order_by('-booking_count', '-avg_rating')
+        else:
+            qs = qs.order_by(*SORT_MAP.get(sort, SORT_MAP['rating']))
+
+        # ── Pagination ───────────────────────────────────────
+        total = qs.count()
+        start = (page - 1) * PAGE_SIZE
+        results = list(qs[start:start + PAGE_SIZE])
 
         return Response({
             'success': True,
-            'message': f'{len(results)} court(s) found.',
+            'message': f'{total} court(s) found.',
             'data': {
                 'results': FutsalCardSerializer(results, many=True).data,
-                'total': len(results),
+                'total': total,
+                'page': page,
+                'page_size': PAGE_SIZE,
+                'has_next': (start + PAGE_SIZE) < total,
             }
         })
