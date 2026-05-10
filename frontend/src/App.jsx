@@ -14,6 +14,7 @@ import VerifyEmail from './pages/Authentication/VerifyEmail';
 import Navbar from './pages/components/Navbar';
 import Home from './pages/components/Home';
 import Courts from './pages/components/Courts';
+import FutsalDetail from './pages/components/FutsalDetail';
 import AboutUs from './pages/components/AboutUs';
 import Footer from './pages/components/Footer';
 import Contact from './pages/components/Contact';
@@ -52,6 +53,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['user']}>
                 <Courts />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/court/:futsalId"
+            element={
+              <ProtectedRoute allowedRoles={['user']}>
+                <FutsalDetail />
               </ProtectedRoute>
             }
           />
