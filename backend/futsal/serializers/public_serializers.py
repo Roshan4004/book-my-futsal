@@ -1,6 +1,6 @@
 """
-Public-facing serializers for futsal listing.
-Used by the customer homepage and search endpoints.
+Public-facing serializers for futsal listing and detail view.
+Used by the customer homepage, search, and detail endpoints.
 """
 
 from rest_framework import serializers
@@ -31,6 +31,67 @@ class FutsalCardSerializer(serializers.ModelSerializer):
         return build_appwrite_url(obj.main_image_file_id)
 
 
+class FutsalDetailSerializer(serializers.ModelSerializer):
+    """Full futsal detail for the customer-facing detail page."""
+    main_image_url = serializers.SerializerMethodField()
+    gallery = serializers.SerializerMethodField()
+    schedule = serializers.SerializerMethodField()
+    my_recent_bookings = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Futsal
+        fields = [
+            'id', 'name', 'location', 'description',
+            'contact_phone', 'contact_email',
+            'main_image_url', 'price_per_hour', 'min_booking_payment',
+            'avg_rating', 'total_reviews',
+            'gallery', 'schedule', 'my_recent_bookings',
+        ]
+        read_only_fields = fields
+
+    @extend_schema_field(OpenApiTypes.URI)
+    def get_main_image_url(self, obj) -> str:
+        from futsal.utilities.appwrite_futsal_helpers import build_appwrite_url
+        return build_appwrite_url(obj.main_image_file_id)
+
+    def get_gallery(self, obj):
+        from futsal.utilities.appwrite_futsal_helpers import build_appwrite_url
+        images = obj.images.all().order_by('display_order')
+        return [
+            {'image_url': build_appwrite_url(img.appwrite_file_id), 'display_order': img.display_order}
+            for img in images
+        ]
+
+    def get_schedule(self, obj):
+        from futsal.serializers.dashboard_serializers import ScheduleCompactSerializer
+        schedules = obj.weekly_schedules.all().order_by('day_of_week')
+        return ScheduleCompactSerializer(schedules, many=True).data
+
+    def get_my_recent_bookings(self, obj):
+        user = self.context.get('request')
+        if hasattr(user, 'user'):
+            user = user.user
+        else:
+            user = getattr(self.context.get('request'), 'user', None)
+        if not user or not user.is_authenticated:
+            return []
+        from slots_booking.models import Booking
+        bookings = Booking.objects.filter(
+            customer=user, futsal=obj,
+        ).exclude(status='cancelled').select_related('slot').order_by('-created_at')[:3]
+        result = []
+        for booking in bookings:
+            result.append({
+                'id': str(booking.pk),
+                'booking_date': booking.booking_date.isoformat(),
+                'status': booking.status,
+                'status_display': booking.get_status_display(),
+                'slot_start_time': booking.slot.start_time.strftime('%H:%M'),
+                'slot_end_time': booking.slot.end_time.strftime('%H:%M'),
+            })
+        return result
+
+
 class HomepageResponseSerializer(serializers.Serializer):
     """Response schema for the homepage endpoint."""
     success = serializers.BooleanField()
@@ -53,3 +114,4 @@ class SearchResponseSerializer(serializers.Serializer):
         total = serializers.IntegerField()
 
     data = _DataSerializer()
+

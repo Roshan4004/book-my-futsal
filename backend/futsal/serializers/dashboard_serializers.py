@@ -58,6 +58,9 @@ class DashboardFutsalCompactSerializer(serializers.ModelSerializer):
 class ScheduleCompactSerializer(serializers.ModelSerializer):
     """Compact weekly schedule for dashboard sidebar."""
     day_name = serializers.CharField(source='get_day_of_week_display', read_only=True)
+    price_per_hour = serializers.SerializerMethodField(
+        help_text="Schedule override price, or futsal base price if no override"
+    )
 
     class Meta:
         model = WeeklySchedule
@@ -66,6 +69,12 @@ class ScheduleCompactSerializer(serializers.ModelSerializer):
             'opening_time', 'closing_time', 'price_per_hour',
         ]
         read_only_fields = fields
+
+    def get_price_per_hour(self, obj):
+        """Return override price if set, else futsal base price."""
+        if obj.price_per_hour is not None:
+            return obj.price_per_hour
+        return obj.futsal.price_per_hour
 
 
 class DashboardSummaryResponseDataSerializer(serializers.Serializer):

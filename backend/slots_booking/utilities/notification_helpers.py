@@ -298,6 +298,17 @@ def _get_notification_config(booking, event_type, extra_message=''):
                 },
             ],
         },
+        'review_updated': {
+            'targets': [
+                {
+                    'user': owner,
+                    'title': f'✏️ Review updated by {customer_name}',
+                    'message': f'{customer_name} updated their review for {futsal_name}.',
+                    'push_body': f'Review updated by {customer_name}',
+                    'category': 'info',
+                },
+            ],
+        },
     }
     
     # Special handling for cancellation (notify the other party)

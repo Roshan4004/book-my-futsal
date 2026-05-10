@@ -92,12 +92,38 @@ def _get_hashes(user):
         )
         hashes['bookings'] = f"{booking_agg['latest'] or ''}-{booking_agg['total']}-{booking_agg['pending']}"
     else:
-        # ── Customer: their own bookings ──────────
+        # ── Customer: their own bookings + any slot changes (for live detail page) ──
         booking_agg = Booking.objects.filter(customer=user).aggregate(
             latest=Max('updated_at'),
             total=Count('id'),
         )
         hashes['bookings'] = f"{booking_agg['latest'] or ''}-{booking_agg['total']}"
+
+        # Track slot changes on futsals the customer has active/recent bookings at
+        today = date.today()
+        relevant_futsal_ids = list(
+            Booking.objects.filter(customer=user)
+            .exclude(status='cancelled')
+            .values_list('futsal_id', flat=True)
+            .distinct()
+        )
+        if relevant_futsal_ids:
+            slot_agg = SlotInstance.objects.filter(
+                futsal_id__in=relevant_futsal_ids,
+                date__gte=today,
+            ).aggregate(
+                latest=Max('updated_at'),
+                total=Count('id'),
+            )
+        else:
+            # No bookings yet — still track global slot changes (any futsal)
+            slot_agg = SlotInstance.objects.filter(
+                date__gte=today,
+            ).aggregate(
+                latest=Max('updated_at'),
+                total=Count('id'),
+            )
+        hashes['slots'] = f"{slot_agg['latest'] or ''}-{slot_agg['total']}"
 
     return hashes
 

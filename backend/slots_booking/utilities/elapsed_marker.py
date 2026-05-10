@@ -51,12 +51,20 @@ def mark_elapsed_slots(futsal_id, query_date):
             blocked_reason='',
         )
     else:
-        # Today: mark slots where start_time has already passed
-        now = timezone.localtime().time()
-        count = SlotInstance.objects.filter(
-            base_q,
-            start_time__lte=now,
-        ).update(state='elapsed')
+        # Today: mark slots where start_time < now + 1 hour
+        # (prevent bookings for imminent slots)
+        from datetime import datetime, timedelta
+        now_dt = timezone.localtime()
+        cutoff_dt = now_dt + timedelta(hours=1)
+        cutoff = cutoff_dt.time()
+        # Handle midnight wraparound: if cutoff crosses midnight, mark all remaining
+        if cutoff < now_dt.time():
+            count = SlotInstance.objects.filter(base_q).update(state='elapsed')
+        else:
+            count = SlotInstance.objects.filter(
+                base_q,
+                start_time__lt=cutoff,
+            ).update(state='elapsed')
     
     if count > 0:
         logger.info(f"[ElapsedMarker] Marked {count} slot(s) as elapsed for futsal {futsal_id} on {query_date}")

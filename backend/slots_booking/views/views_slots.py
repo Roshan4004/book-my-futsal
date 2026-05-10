@@ -34,13 +34,13 @@ def _get_owner_futsal(user):
 
 class PublicSlotViewSet(viewsets.ViewSet):
     """
-    Public slot listing for customers.
+    Slot listing for authenticated customers.
     
     Endpoints:
-    - GET /slots/public/{id}/available/?date=YYYY-MM-DD  — List available slots for a date
+    - GET /slots/public/{id}/available/?date=YYYY-MM-DD  — List slots for a date
     """
     
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     
     @extend_schema(
         parameters=[
@@ -54,22 +54,23 @@ class PublicSlotViewSet(viewsets.ViewSet):
                 name='date',
                 type=OpenApiTypes.DATE,
                 location=OpenApiParameter.QUERY,
-                description='Date to list slots for (YYYY-MM-DD). Defaults to tomorrow. Slots are only available from tomorrow onwards.',
+                description='Date to list slots for (YYYY-MM-DD). Defaults to today.',
                 required=False,
             ),
         ],
         responses={200: SlotListResponseSerializer},
         description=(
-            "List available booking slots for a specific futsal on a given date.\n\n"
-            "Returns all slots (open, pending, booked, blocked, elapsed) so the frontend can\n"
-            "show availability. Only 'open' slots are bookable.\n\n"
-            "Slots are generated for the next 7 days starting from tomorrow."
+            "List booking slots for a specific futsal on a given date.\n\n"
+            "Returns all slots with state info. For today, past slots are marked.\n"
+            "Each slot includes my_booking_id if the current user has an active booking."
         ),
         tags=['Slots — Public'],
     )
     @action(detail=True, methods=['get'], url_path='available')
     def available_slots(self, request, pk=None):
         """List slots for a futsal on a specific date."""
+        from datetime import datetime as dt
+        
         # Validate futsal exists and is active
         try:
             futsal = Futsal.objects.get(
@@ -84,8 +85,8 @@ class PublicSlotViewSet(viewsets.ViewSet):
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         
-        # Parse date (default: tomorrow — slots are generated from tomorrow onwards)
-        tomorrow = date.today() + timedelta(days=1)
+        # Parse date (default: today)
+        today = date.today()
         date_str = request.query_params.get('date')
         if date_str:
             try:
@@ -97,18 +98,18 @@ class PublicSlotViewSet(viewsets.ViewSet):
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
         else:
-            query_date = tomorrow
+            query_date = today
         
-        # Don't allow querying past dates or today (no slots for today)
-        if query_date < tomorrow:
+        # Don't allow past dates
+        if query_date < today:
             raise CustomDetailedError(
-                message='Slots are available from tomorrow onwards.',
+                message='Cannot view slots for past dates.',
                 error_reason='past_date',
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         
-        # Don't allow too far in the future (7 days from tomorrow)
-        max_date = tomorrow + timedelta(days=6)
+        # Don't allow too far in the future (7 days from today)
+        max_date = today + timedelta(days=7)
         if query_date > max_date:
             raise CustomDetailedError(
                 message=f'Slots available up to {max_date.isoformat()}.',
@@ -116,12 +117,36 @@ class PublicSlotViewSet(viewsets.ViewSet):
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         
+        # Run lazy updates
+        finalize_elapsed_bookings(futsal.pk, query_date)
+        mark_elapsed_slots(futsal.pk, query_date)
+        
         slots = SlotInstance.objects.filter(
             futsal=futsal,
             date=query_date,
         ).order_by('start_time')
         
         open_count = slots.filter(state='open').count()
+        
+        # Build slot data with user's booking info
+        from slots_booking.models import Booking
+        user_bookings = {}
+        if request.user.is_authenticated:
+            active_bookings = Booking.objects.filter(
+                customer=request.user,
+                futsal=futsal,
+                slot__date=query_date,
+            ).exclude(status='cancelled').select_related('slot')
+            for b in active_bookings:
+                user_bookings[str(b.slot_id)] = {'id': str(b.pk), 'status': b.status}
+        
+        slot_data = []
+        for slot in slots:
+            d = SlotInstanceCompactSerializer(slot).data
+            bk = user_bookings.get(str(slot.pk))
+            d['my_booking_id'] = bk['id'] if bk else None
+            d['my_booking_status'] = bk['status'] if bk else None
+            slot_data.append(d)
         
         return Response(
             {
@@ -131,13 +156,14 @@ class PublicSlotViewSet(viewsets.ViewSet):
                     'date': query_date.isoformat(),
                     'futsal_id': str(futsal.pk),
                     'futsal_name': futsal.name,
-                    'slots': SlotInstanceCompactSerializer(slots, many=True).data,
+                    'slots': slot_data,
                     'total_slots': slots.count(),
                     'open_slots': open_count,
                 }
             },
             status=status.HTTP_200_OK,
         )
+
 
 
 class OwnerSlotViewSet(viewsets.ViewSet):

@@ -51,7 +51,7 @@ class ReviewViewSet(viewsets.GenericViewSet):
         # Apply sorting: pinned first, then by created_at
         queryset = queryset.order_by('-is_pinned', '-created_at')
         
-        reviews = ReviewSerializer(queryset, many=True).data
+        reviews = ReviewSerializer(queryset, many=True, context={'request': request}).data
         
         return Response({
             'success': True,
@@ -110,6 +110,10 @@ class ReviewViewSet(viewsets.GenericViewSet):
             review.booking = latest_booking  # Update to latest booking
             review.save()
             message = 'Review updated successfully.'
+
+            # Notify owner about the update
+            from slots_booking.utilities.notification_helpers import notify_booking_event
+            notify_booking_event(latest_booking, 'review_updated')
             
         except Review.DoesNotExist:
             review = Review.objects.create(

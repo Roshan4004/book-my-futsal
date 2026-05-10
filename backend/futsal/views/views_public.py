@@ -2,8 +2,9 @@
 Public-facing futsal endpoints for authenticated customers.
 
 Endpoints:
-    GET /futsal/explore/homepage/   — Hottest 4 + Featured 3
-    GET /futsal/explore/search/?q=  — Search by name/location
+    GET /futsal/explore/homepage/       — Hottest 4 + Featured 3
+    GET /futsal/explore/search/?q=      — Search with filters + pagination
+    GET /futsal/explore/{id}/detail/    — Full futsal detail page data
 """
 
 import logging
@@ -16,6 +17,7 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes,
 from futsal.models import Futsal
 from futsal.serializers.public_serializers import (
     FutsalCardSerializer,
+    FutsalDetailSerializer,
     HomepageResponseSerializer,
     SearchResponseSerializer,
 )
@@ -26,6 +28,7 @@ logger = logging.getLogger(__name__)
 @extend_schema_view(
     homepage=extend_schema(tags=['Futsal (Explore)']),
     search=extend_schema(tags=['Futsal (Explore)']),
+    futsal_detail=extend_schema(tags=['Futsal (Explore)']),
 )
 class PublicFutsalViewSet(viewsets.ViewSet):
     """
@@ -210,4 +213,27 @@ class PublicFutsalViewSet(viewsets.ViewSet):
                 'page_size': PAGE_SIZE,
                 'has_next': (start + PAGE_SIZE) < total,
             }
+        })
+
+    @extend_schema(
+        summary="Futsal detail",
+        description="Full detail page data for a single futsal: info, gallery, schedule, user's last booking.",
+    )
+    @action(detail=True, methods=['get'], url_path='detail')
+    def futsal_detail(self, request, pk=None):
+        """Full futsal detail for the customer detail page."""
+        from accounts.exceptions import CustomDetailedError
+        try:
+            futsal = self._active_futsals().get(pk=pk)
+        except Futsal.DoesNotExist:
+            raise CustomDetailedError(
+                message='Futsal not found or not active.',
+                error_reason='futsal_not_found',
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response({
+            'success': True,
+            'message': 'Futsal detail loaded.',
+            'data': FutsalDetailSerializer(futsal, context={'request': request}).data,
         })
