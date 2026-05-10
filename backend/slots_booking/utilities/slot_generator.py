@@ -167,17 +167,18 @@ def daily_slot_cron():
     Window: [tomorrow, tomorrow+6] — always 7 future days.
     
     Actions:
-    1. Generate slots for (tomorrow + 6) — extending the window by 1 day
+    1. Generate slots for ALL days in [tomorrow, tomorrow+6] that are missing
+       (uses ignore_conflicts so existing slots are untouched)
     2. Clean up past non-booked slots (date < today)
-    3. Send email notification to each owner about the new day's slots
+    3. Mark elapsed booked slots as completed
+    4. Send email notification for newly created slots
     
-    Booked slots are kept for history / bookings reference.
+    This handles the case where cron missed runs — it backfills all gaps.
     """
     today = date.today()
     tomorrow = today + timedelta(days=1)
-    target_date = tomorrow + timedelta(days=6)  # 7th day from tomorrow
     
-    logger.info(f"[Cron] Starting daily slot generation for {target_date}")
+    logger.info(f"[Cron] Starting daily slot generation for window {tomorrow} to {tomorrow + timedelta(days=6)}")
     
     # Get all active futsals
     active_futsals = Futsal.objects.filter(
@@ -187,14 +188,17 @@ def daily_slot_cron():
     
     total_created = 0
     for futsal in active_futsals:
-        result = generate_slots_for_futsal(futsal, target_date)
-        total_created += result['created']
-        
-        # Send daily email notification (async)
-        if result['created'] > 0:
-            _send_daily_slot_email_async(futsal, target_date, result)
+        # Generate slots for ALL 7 days in the window (idempotent — ignore_conflicts)
+        for offset in range(7):
+            target_date = tomorrow + timedelta(days=offset)
+            result = generate_slots_for_futsal(futsal, target_date)
+            total_created += result['created']
+            
+            # Send daily email only for the furthest day (newly extended window)
+            if offset == 6 and result['created'] > 0:
+                _send_daily_slot_email_async(futsal, target_date, result)
     
-    logger.info(f"[Cron] Generated {total_created} slots across {active_futsals.count()} futsals for {target_date}")
+    logger.info(f"[Cron] Generated {total_created} slots across {active_futsals.count()} futsals")
     
     # Cleanup: delete past non-booked/non-completed slots
     deleted_count, _ = SlotInstance.objects.filter(
