@@ -4,7 +4,7 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes, extend_schema_view
-from django.db.models import Avg
+from django.db.models import Avg, Count
 
 from slots_booking.models import Review, ReviewReply, Booking
 from futsal.models import Futsal
@@ -125,6 +125,16 @@ class ReviewViewSet(viewsets.GenericViewSet):
             from slots_booking.utilities.notification_helpers import notify_booking_event
             notify_booking_event(latest_booking, 'new_review')
             
+        # Lazy-update futsal's cached avg_rating and total_reviews
+        futsal = Futsal.objects.get(pk=futsal_id)
+        stats = Review.objects.filter(futsal_id=futsal_id).aggregate(
+            avg=Avg('rating'),
+            cnt=Count('id'),
+        )
+        futsal.avg_rating = round(stats['avg'] or 0, 2)
+        futsal.total_reviews = stats['cnt'] or 0
+        futsal.save(update_fields=['avg_rating', 'total_reviews', 'updated_at'])
+
         return Response({
             'success': True,
             'message': message,
