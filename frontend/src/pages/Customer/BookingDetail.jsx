@@ -330,7 +330,28 @@ const BookingDetail = () => {
                   </div>
                 )}
 
-                {/* Action message */}
+                {/* Review linked to this booking */}
+                {detail.review && (
+                  <div className="border border-indigo-100 rounded-xl p-4 space-y-2 bg-indigo-50/30">
+                    <h4 className="text-xs font-bold text-indigo-500 uppercase tracking-wider">Review</h4>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-0.5">
+                        {[1,2,3,4,5].map(n => (
+                          <span key={n} className={`text-sm ${n <= detail.review.rating ? 'text-yellow-400' : 'text-gray-300'}`}>★</span>
+                        ))}
+                      </div>
+                      <span className="text-xs text-gray-400">{new Date(detail.review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                      {detail.review.updated_at !== detail.review.created_at && <span className="text-[10px] text-gray-400 italic">(edited)</span>}
+                    </div>
+                    {detail.review.review_text && <p className="text-sm text-gray-600 leading-relaxed">{detail.review.review_text}</p>}
+                    {detail.review.reply_text && (
+                      <div className="ml-4 pl-3 border-l-2 border-green-200 text-sm mt-1">
+                        <span className="font-semibold text-green-700">Owner: </span>
+                        <span className="text-gray-600">{detail.review.reply_text}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {actionMsg && (
                   <div className={`flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium ${actionMsg.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
                     {actionMsg.type === 'success' ? <FiCheck size={16} /> : <FiAlertCircle size={16} />}

@@ -67,7 +67,7 @@ const FutsalDetail = () => {
 
   // Reviews
   const [reviews, setReviews] = useState([]);
-  const [reviewStats, setReviewStats] = useState({ total: 0, avg: 0 });
+  const [reviewStats, setReviewStats] = useState({ total: 0, avg: 0, eligibility: null });
 
   // Review editing
   const [editingReview, setEditingReview] = useState(null); // review id being edited
@@ -109,7 +109,14 @@ const FutsalDetail = () => {
   const loadReviews = useCallback(async () => {
     try {
       const { data: res } = await api.get(`/slots/reviews/futsal/${futsalId}/`);
-      if (res.success) { setReviews(res.data.reviews || []); setReviewStats({ total: res.data.total, avg: res.data.average_rating }); }
+      if (res.success) {
+        setReviews(res.data.reviews || []);
+        setReviewStats({
+          total: res.data.total,
+          avg: res.data.average_rating,
+          eligibility: res.data.review_eligibility || null,
+        });
+      }
     } catch (e) { /* silent */ }
   }, [futsalId]);
 
@@ -345,6 +352,66 @@ const FutsalDetail = () => {
               <h2 className="text-lg font-bold text-gray-800">Reviews</h2>
               <div className="flex items-center gap-2"><Stars rating={reviewStats.avg||0} size={16}/><span className="font-bold text-gray-700">{(reviewStats.avg||0).toFixed(1)}</span><span className="text-sm text-gray-400">({reviewStats.total})</span></div>
             </div>
+
+            {/* ── Write / Edit Review (eligibility-driven) ── */}
+            {(() => {
+              const e = reviewStats.eligibility;
+              if (!e) return null; // not logged in or eligibility not loaded
+
+              const myReview = e.existing_review_id ? reviews.find(r => String(r.id) === e.existing_review_id) : null;
+
+              // Case 1: No completed booking at all
+              if (!e.can_review && !e.has_reviewed && !e.window_expired) {
+                return (
+                  <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 mb-5 text-sm text-gray-500 text-center">
+                    Complete a booking at this court to leave a review.
+                  </div>
+                );
+              }
+
+              // Case 2: Already reviewed + window expired → show locked note (inline with review list below)
+              if (e.has_reviewed && e.window_expired) {
+                return null; // handled in the review list with a subtle note
+              }
+
+              // Case 3: Can write a NEW review
+              if (e.can_review) {
+                return (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 mb-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold text-indigo-800">Rate your experience</p>
+                      {e.latest_booking_date && <span className="text-[10px] text-indigo-400">Booking on {e.latest_booking_date}</span>}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {[1,2,3,4,5].map(n => (
+                        <button key={n} onClick={() => setEditRating(n)}
+                          className={`text-2xl transition hover:scale-110 ${n <= editRating ? 'text-yellow-400' : 'text-gray-300'}`}>★</button>
+                      ))}
+                    </div>
+                    <textarea value={editComment} onChange={ev => setEditComment(ev.target.value)}
+                      rows={3} placeholder="Share your experience (optional)..."
+                      className="w-full rounded-xl border border-indigo-200 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white" />
+                    {editError && <p className="text-red-500 text-xs">{editError}</p>}
+                    <button disabled={editLoading} onClick={async () => {
+                      setEditLoading(true); setEditError(null);
+                      try {
+                        await api.post('/slots/reviews/create/', { futsal_id: futsalId, rating: editRating, review_text: editComment });
+                        setEditComment(''); setEditRating(5);
+                        loadReviews();
+                      } catch(err) { setEditError(err.response?.data?.message || 'Failed to submit'); }
+                      finally { setEditLoading(false); }
+                    }} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 transition disabled:opacity-60">
+                      {editLoading ? 'Submitting...' : 'Submit Review'}
+                    </button>
+                  </div>
+                );
+              }
+
+              // Case 4: Can edit existing review (within 7-day window) — handled inline below
+              return null;
+            })()}
+
+            {/* ── Review List ───────────────────────────────── */}
             {reviews.length === 0 ? (
               <p className="text-sm text-gray-400 py-6 text-center">No reviews yet for this court.</p>
             ) : (
@@ -352,6 +419,10 @@ const FutsalDetail = () => {
                 {reviews.map(r => {
                   const isOwn = currentUserId && String(r.customer_id) === currentUserId;
                   const isEditing = editingReview === r.id;
+                  const e = reviewStats.eligibility;
+                  const canEdit = isOwn && e?.can_edit;
+                  const windowExpired = isOwn && e?.window_expired;
+
                   return (
                     <div key={r.id} className={`border rounded-xl p-4 ${isOwn ? 'border-indigo-200 bg-indigo-50/40' : 'border-gray-100'}`}>
                       <div className="flex items-center justify-between mb-2">
@@ -362,12 +433,18 @@ const FutsalDetail = () => {
                         </div>
                         <div className="flex items-center gap-2">
                           <Stars rating={r.rating} size={12} />
-                          {isOwn && !isEditing && (
+                          {isOwn && canEdit && !isEditing && (
                             <button onClick={() => { setEditingReview(r.id); setEditRating(r.rating); setEditComment(r.review_text || ''); setEditError(null); }}
                               className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold ml-1">Edit</button>
                           )}
                         </div>
                       </div>
+
+                      {/* Locked note for own review past 7-day window */}
+                      {isOwn && windowExpired && !isEditing && (
+                        <p className="text-[10px] text-gray-400 mb-1 italic">Editing locked — 7 day window has passed</p>
+                      )}
+
                       {isEditing ? (
                         <div className="mt-2 space-y-3">
                           <div className="flex items-center gap-1">
@@ -376,7 +453,7 @@ const FutsalDetail = () => {
                                 className={`text-xl transition ${n <= editRating ? 'text-yellow-400' : 'text-gray-300'}`}>★</button>
                             ))}
                           </div>
-                          <textarea value={editComment} onChange={e => setEditComment(e.target.value)}
+                          <textarea value={editComment} onChange={ev => setEditComment(ev.target.value)}
                             rows={3} placeholder="Update your review..."
                             className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm resize-none focus:outline-none focus:border-indigo-400" />
                           {editError && <p className="text-red-500 text-xs">{editError}</p>}
@@ -386,10 +463,10 @@ const FutsalDetail = () => {
                             <button disabled={editLoading} onClick={async () => {
                               setEditLoading(true); setEditError(null);
                               try {
-                                await api.post('/slots/reviews/create', { futsal_id: futsalId, rating: editRating, review_text: editComment });
+                                await api.post('/slots/reviews/create/', { futsal_id: futsalId, rating: editRating, review_text: editComment });
                                 setEditingReview(null);
                                 loadReviews();
-                              } catch(e) { setEditError(e.response?.data?.message || 'Failed to update'); }
+                              } catch(err) { setEditError(err.response?.data?.message || 'Failed to update'); }
                               finally { setEditLoading(false); }
                             }} className="flex-1 rounded-xl bg-indigo-600 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60">
                               {editLoading ? 'Saving...' : 'Save'}
@@ -399,6 +476,10 @@ const FutsalDetail = () => {
                       ) : (
                         <>
                           {r.review_text && <p className="text-sm text-gray-600 leading-relaxed">{r.review_text}</p>}
+                          <p className="text-[10px] text-gray-400 mt-1">
+                            {new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                            {r.updated_at !== r.created_at && ' (edited)'}
+                          </p>
                           {r.reply && <div className="mt-2 ml-4 pl-3 border-l-2 border-green-200 text-sm"><span className="font-semibold text-green-700">Owner: </span><span className="text-gray-600">{r.reply.reply_text}</span></div>}
                         </>
                       )}
