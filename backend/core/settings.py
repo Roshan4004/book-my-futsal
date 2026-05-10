@@ -183,6 +183,12 @@ CORS_ALLOWED_ORIGINS = [
 
 CORS_ALLOW_CREDENTIALS = True
 
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
 FRONTEND_URL = getenv('FRONTEND_URL', 'http://localhost:5173')
 
 # ── Django Email (SMTP) — used for futsal/owner emails ──────────────────────
