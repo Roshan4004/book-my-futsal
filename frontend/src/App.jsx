@@ -24,6 +24,8 @@ import OwnerDashboard from './pages/Owner/Dashboard';
 import OwnerBookings from './pages/Owner/Bookings';
 import FutsalOnboarding from './pages/Owner/FutsalOnboarding';
 import Onboarding from './pages/Onboarding/Onboarding';
+import CustomerBookings from './pages/Customer/Bookings';
+import CustomerBookingDetail from './pages/Customer/BookingDetail';
 
 // Route guard
 import ProtectedRoute from './components/ProtectedRoute';
@@ -61,6 +63,22 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['user']}>
                 <FutsalDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bookings"
+            element={
+              <ProtectedRoute allowedRoles={['user']}>
+                <CustomerBookings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bookings/:bookingId"
+            element={
+              <ProtectedRoute allowedRoles={['user']}>
+                <CustomerBookingDetail />
               </ProtectedRoute>
             }
           />

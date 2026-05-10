@@ -14,7 +14,13 @@ const Navbar = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarRef = useRef(null);
 
-  const menu_array = ["Home", "Courts", "About", "Contact"];
+  const menu_array = ["Home", "Courts", "Bookings", "About", "Contact"];
+
+  // Role-aware path: "Bookings" → /owner/bookings for owners, /bookings for users
+  const getPath = (item) => {
+    if (item === 'Bookings' && user?.role === 'owner') return '/owner/bookings';
+    return `/${item.toLowerCase()}`;
+  };
 
   // Close sidebar on route change
   useEffect(() => {
@@ -76,19 +82,21 @@ const Navbar = () => {
 
             {/* CENTER: LINKS (desktop only) */}
             <div className="hidden md:flex items-center gap-8">
-              {menu_array.map((item) => (
+              {menu_array.map((item) => {
+                const path = getPath(item);
+                return (
                 <Link
                   key={item}
-                  to={`/${item.toLowerCase()}`}
+                  to={path}
                   className={`font-medium transition ${
-                    location.pathname === `/${item.toLowerCase()}`
+                    location.pathname === path
                       ? 'text-green-700 font-semibold'
                       : 'text-gray-700 hover:text-green-700'
                   }`}
                 >
                   {item}
                 </Link>
-              ))}
+              );})}
             </div>
 
             {/* RIGHT: ACTIONS */}
@@ -159,19 +167,21 @@ const Navbar = () => {
 
         {/* Sidebar Links */}
         <div className="flex flex-col py-4">
-          {menu_array.map((item) => (
+          {menu_array.map((item) => {
+            const path = getPath(item);
+            return (
             <Link
               key={item}
-              to={`/${item.toLowerCase()}`}
+              to={path}
               className={`px-6 py-3 text-base font-medium transition ${
-                location.pathname === `/${item.toLowerCase()}`
+                location.pathname === path
                   ? 'text-green-700 bg-green-50 border-r-4 border-green-600 font-semibold'
                   : 'text-gray-700 hover:text-green-700 hover:bg-green-50'
               }`}
             >
               {item}
             </Link>
-          ))}
+          );})}
 
           {user?.role !== 'owner' && (
             <Link

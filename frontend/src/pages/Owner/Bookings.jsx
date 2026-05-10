@@ -8,6 +8,7 @@ import { FiChevronLeft, FiChevronRight, FiSearch, FiFilter, FiCalendar, FiX, FiI
 import Layout from '../components/Layout';
 import api from '../../services/api';
 import { useSSE } from '../../hooks/useSSE';
+import { getImageUrl } from '../../services/appwrite';
 
 /* ── Helpers ──────────────────────────────────────── */
 const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
@@ -247,7 +248,14 @@ const Bookings = () => {
                       {detail.payment_record.transaction_reference && <div className="flex justify-between"><span className="text-gray-400">Ref</span><span className="font-medium text-gray-700">{detail.payment_record.transaction_reference}</span></div>}
                       {detail.payment_record.submitted_at && <div className="flex justify-between"><span className="text-gray-400">Submitted</span><span className="text-gray-600">{new Date(detail.payment_record.submitted_at).toLocaleString()}</span></div>}
                       {detail.payment_record.verified_at && <div className="flex justify-between"><span className="text-gray-400">Verified</span><span className="text-gray-600">{new Date(detail.payment_record.verified_at).toLocaleString()}</span></div>}
+                      {detail.payment_record.billing_note && <div className="sm:col-span-2 flex justify-between"><span className="text-gray-400">Note</span><span className="text-gray-600">{detail.payment_record.billing_note}</span></div>}
                     </div>
+                    {detail.payment_record.screenshot_file_id && (
+                      <div className="mt-2">
+                        <p className="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Payment Screenshot</p>
+                        <img src={getImageUrl(detail.payment_record.screenshot_file_id)} alt="Payment screenshot" className="max-h-48 rounded-xl border border-gray-200 object-contain" />
+                      </div>
+                    )}
                   </div>
                 )}
 

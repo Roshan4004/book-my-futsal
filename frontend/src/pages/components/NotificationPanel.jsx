@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   IoNotificationsOutline,
   IoCheckmarkDoneOutline,
@@ -6,9 +7,11 @@ import {
   IoCheckmarkCircle,
   IoWarning,
   IoCloseCircle,
+  IoChevronForward,
 } from 'react-icons/io5';
 import api from '../../services/api';
 import { useSSE } from '../../hooks/useSSE';
+import { getUser } from '../../store/authStore';
 
 /**
  * Category → visual treatment mapping.
@@ -65,7 +68,10 @@ const NotificationPanel = () => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [expandedId, setExpandedId] = useState(null);
   const panelRef = useRef(null);
+  const navigate = useNavigate();
+  const user = getUser();
 
   // ── Fetch notifications ────────────────────────────────────────────────────
   const fetchNotifications = useCallback(async () => {
@@ -133,6 +139,28 @@ const NotificationPanel = () => {
     }
   };
 
+  // ── Handle notification click ──────────────────────────────────────────────
+  const handleNotifClick = (notif) => {
+    const isUnread = !notif.is_read;
+
+    if (notif.related_booking) {
+      // Has a linked booking → navigate to booking detail page
+      if (isUnread) markRead(notif.id);
+      setOpen(false);
+
+      // Route based on user role
+      if (user?.role === 'owner') {
+        navigate(`/owner/bookings?booking_id=${notif.related_booking}`);
+      } else {
+        navigate(`/bookings/${notif.related_booking}`);
+      }
+    } else {
+      // No linked booking → toggle expand to show full message, mark as read
+      if (isUnread) markRead(notif.id);
+      setExpandedId((prev) => (prev === notif.id ? null : notif.id));
+    }
+  };
+
   return (
     <div className="relative" ref={panelRef}>
       {/* ── Bell Button ─────────────────────────────────────────────────── */}
@@ -190,15 +218,18 @@ const NotificationPanel = () => {
                 const style = CATEGORY_STYLES[notif.category] || DEFAULT_STYLE;
                 const CategoryIcon = style.Icon;
                 const isUnread = !notif.is_read;
+                const hasBooking = !!notif.related_booking;
+                const isExpanded = expandedId === notif.id;
 
                 return (
                   <button
                     key={notif.id}
-                    onClick={() => isUnread && markRead(notif.id)}
+                    onClick={() => handleNotifClick(notif)}
                     className={`
                       w-full text-left px-4 py-3 border-b border-gray-100 transition flex gap-3
                       border-l-4 ${style.border} ${style.bg}
                       ${isUnread ? 'hover:brightness-95' : 'opacity-80 hover:opacity-100'}
+                      ${hasBooking ? 'cursor-pointer' : 'cursor-pointer'}
                     `}
                   >
                     {/* Category icon */}
@@ -214,13 +245,22 @@ const NotificationPanel = () => {
                         <p className="text-sm font-semibold truncate text-gray-800">
                           {notif.title}
                         </p>
-                        <span className="text-[10px] text-gray-400 whitespace-nowrap flex-shrink-0 mt-0.5">
-                          {timeAgo(notif.created_at)}
-                        </span>
+                        <div className="flex items-center gap-1 flex-shrink-0 mt-0.5">
+                          <span className="text-[10px] text-gray-400 whitespace-nowrap">
+                            {timeAgo(notif.created_at)}
+                          </span>
+                          {hasBooking && (
+                            <IoChevronForward className="h-3 w-3 text-gray-400" />
+                          )}
+                        </div>
                       </div>
-                      <p className={`text-xs mt-0.5 line-clamp-2 leading-relaxed ${isUnread ? 'text-gray-600' : 'text-gray-500'}`}>
+                      <p className={`text-xs mt-0.5 leading-relaxed ${isUnread ? 'text-gray-600' : 'text-gray-500'} ${isExpanded || hasBooking ? '' : 'line-clamp-2'}`}>
                         {notif.message}
                       </p>
+                      {/* Expand hint for non-booking notifs */}
+                      {!hasBooking && !isExpanded && notif.message?.length > 80 && (
+                        <p className="text-[10px] text-gray-400 mt-0.5 italic">tap to expand</p>
+                      )}
                     </div>
                   </button>
                 );
