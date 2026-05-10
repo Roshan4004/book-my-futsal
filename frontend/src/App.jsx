@@ -13,6 +13,7 @@ import VerifyEmail from './pages/Authentication/VerifyEmail';
 // Public layout pages
 import Navbar from './pages/components/Navbar';
 import Home from './pages/components/Home';
+import Courts from './pages/components/Courts';
 import AboutUs from './pages/components/AboutUs';
 import Footer from './pages/components/Footer';
 import Contact from './pages/components/Contact';
@@ -43,6 +44,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['user']}>
                 <Home />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/courts"
+            element={
+              <ProtectedRoute allowedRoles={['user']}>
+                <Courts />
               </ProtectedRoute>
             }
           />
