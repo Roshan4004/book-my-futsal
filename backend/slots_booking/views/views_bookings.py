@@ -65,34 +65,93 @@ class CustomerBookingViewSet(viewsets.GenericViewSet):
     
     @extend_schema(
         summary="List my bookings",
-        description="Lists all bookings made by the current user.",
+        description=(
+            "Lists all bookings made by the current user with full filtering, "
+            "ordering and pagination.\n\n"
+            "**Filters:** status, futsal_id, date_from, date_to\n"
+            "**Sort:** -created_at (default), created_at, -booking_date, booking_date, "
+            "-final_price, final_price\n"
+            "**Pagination:** page (default 1), page_size (default 20, max 50)"
+        ),
+        parameters=[
+            OpenApiParameter('status', OpenApiTypes.STR, description='Filter by status'),
+            OpenApiParameter('futsal_id', OpenApiTypes.UUID, description='Filter by futsal'),
+            OpenApiParameter('date_from', OpenApiTypes.DATE, description='Booking date from (YYYY-MM-DD)'),
+            OpenApiParameter('date_to', OpenApiTypes.DATE, description='Booking date to (YYYY-MM-DD)'),
+            OpenApiParameter('upcoming', OpenApiTypes.BOOL, description='If true, only show future bookings'),
+            OpenApiParameter('ordering', OpenApiTypes.STR, description='Sort field'),
+            OpenApiParameter('page', OpenApiTypes.INT, description='Page number'),
+            OpenApiParameter('page_size', OpenApiTypes.INT, description='Items per page (max 50)'),
+        ],
         responses={200: BookingListResponseSerializer}
     )
     @action(detail=False, methods=['get'], url_path='my-bookings')
     def my_bookings(self, request):
-        """List current user's bookings."""
+        """List current user's bookings with filters and pagination."""
+        from datetime import date as date_cls
+
         queryset = self.get_queryset()
-        
-        # Apply lazy expiry check on payment_requested bookings
-        for booking in queryset:
+
+        # Efficient expiry check: only on payment_requested (avoids iterating all)
+        for booking in queryset.filter(status='payment_requested'):
             check_and_expire_booking(booking)
-            
-        # Re-fetch the queryset to get updated statuses
+
+        # Re-fetch after potential status updates
         queryset = self.get_queryset()
-        
-        # We can optionally add filtering by status here
+
+        # ── Filters ───────────────────────────────────
         status_filter = request.query_params.get('status')
         if status_filter:
             queryset = queryset.filter(status=status_filter)
-            
-        bookings = BookingListSerializer(queryset, many=True).data
-        
+
+        futsal_id = request.query_params.get('futsal_id')
+        if futsal_id:
+            queryset = queryset.filter(futsal_id=futsal_id)
+
+        date_from = request.query_params.get('date_from')
+        if date_from:
+            queryset = queryset.filter(booking_date__gte=date_from)
+
+        date_to = request.query_params.get('date_to')
+        if date_to:
+            queryset = queryset.filter(booking_date__lte=date_to)
+
+        upcoming = request.query_params.get('upcoming', '').lower() in ('true', '1')
+        if upcoming:
+            queryset = queryset.filter(booking_date__gte=date_cls.today())
+
+        # ── Ordering ──────────────────────────────────
+        ordering = request.query_params.get('ordering', '-created_at')
+        allowed = ['created_at', '-created_at', 'booking_date', '-booking_date', 'final_price', '-final_price']
+        queryset = queryset.order_by(ordering if ordering in allowed else '-created_at')
+
+        # ── Counts ────────────────────────────────────
+        total = queryset.count()
+
+        # ── Pagination ────────────────────────────────
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+        try:
+            page_size = min(50, max(1, int(request.query_params.get('page_size', 20))))
+        except (ValueError, TypeError):
+            page_size = 20
+
+        start = (page - 1) * page_size
+        page_qs = queryset[start:start + page_size]
+
+        bookings = BookingListSerializer(page_qs, many=True).data
+
         return Response({
             'success': True,
-            'message': 'Bookings fetched successfully.',
+            'message': f'{total} booking(s) found.',
             'data': {
                 'bookings': bookings,
-                'total': len(bookings)
+                'total': total,
+                'page': page,
+                'page_size': page_size,
+                'total_pages': (total + page_size - 1) // page_size if total else 1,
             }
         })
         
@@ -190,6 +249,9 @@ class CustomerBookingViewSet(viewsets.GenericViewSet):
         # Notify owner
         from slots_booking.utilities.notification_helpers import notify_booking_event
         notify_booking_event(booking, 'payment_submitted')
+        
+        # Touch booking updated_at so SSE detects the change
+        booking.save(update_fields=['updated_at'])
         
         # Refetch to include payment record
         booking.refresh_from_db()

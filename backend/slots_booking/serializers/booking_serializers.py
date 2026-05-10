@@ -97,15 +97,15 @@ class PaymentSubmitSerializer(serializers.Serializer):
         help_text="Amount the customer paid",
     )
     transaction_reference = serializers.CharField(
-        max_length=255, required=False, default='',
+        max_length=255, required=False, default='', allow_blank=True,
         help_text="eSewa/bank transaction reference or ID",
     )
     billing_note = serializers.CharField(
-        required=False, default='',
+        required=False, default='', allow_blank=True,
         help_text="Optional note from the customer",
     )
     screenshot_file_id = serializers.CharField(
-        max_length=100, required=False, default='',
+        max_length=100, required=False, default='', allow_blank=True,
         help_text="Appwrite file ID of payment screenshot",
     )
 
