@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { FiChevronLeft, FiChevronRight, FiSearch, FiFilter, FiCalendar, FiX, FiInbox, FiUser, FiClock, FiDollarSign } from 'react-icons/fi';
+import { FiChevronLeft, FiChevronRight, FiSearch, FiFilter, FiCalendar, FiX, FiInbox, FiUser, FiClock, FiDollarSign, FiCheck, FiCreditCard, FiShield, FiXCircle, FiAlertCircle, FiLoader } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import api from '../../services/api';
 import { useSSE } from '../../hooks/useSSE';
@@ -68,6 +68,14 @@ const Bookings = () => {
   // ── Detail state ───────────────────────────────────
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // ── Action state ──────────────────────────────────
+  const [actionLoading, setActionLoading] = useState(null); // 'accept' | 'request_payment' | 'verify' | 'reject'
+  const [actionMsg, setActionMsg] = useState(null);  // { type: 'success'|'error', text: '' }
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [rejectReason, setRejectReason] = useState('');
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [showPaymentForm, setShowPaymentForm] = useState(false);
 
   // Debounce search
   useEffect(() => {
@@ -139,6 +147,45 @@ const Bookings = () => {
   };
   const hasFilters = statusFilter || search || dateFrom || dateTo || ordering !== '-created_at';
 
+  // ── Action handlers ─────────────────────────────────
+  const doAction = async (endpoint, method = 'patch', body = null, actionKey) => {
+    setActionLoading(actionKey);
+    setActionMsg(null);
+    try {
+      const config = method === 'patch'
+        ? await api.patch(endpoint, body)
+        : await api.post(endpoint, body);
+      if (config.data?.success) {
+        setActionMsg({ type: 'success', text: config.data.message || 'Action completed.' });
+        setDetail(config.data.data);
+        setShowRejectForm(false);
+        setShowPaymentForm(false);
+        setRejectReason('');
+        setPaymentAmount('');
+      } else {
+        setActionMsg({ type: 'error', text: config.data?.message || 'Action failed.' });
+      }
+    } catch (e) {
+      setActionMsg({ type: 'error', text: e.response?.data?.message || 'Something went wrong.' });
+    }
+    setActionLoading(null);
+    setTimeout(() => setActionMsg(null), 5000);
+  };
+
+  const handleAccept = () => doAction(`/slots/bookings/owner/${bookingId}/accept/`, 'patch', null, 'accept');
+
+  const handleRequestPayment = () => {
+    const amt = Number(paymentAmount);
+    if (!amt || amt <= 0) { setActionMsg({ type: 'error', text: 'Enter a valid amount.' }); return; }
+    doAction(`/slots/bookings/owner/${bookingId}/request-payment/`, 'patch', { amount: amt }, 'request_payment');
+  };
+
+  const handleVerifyPayment = () => doAction(`/slots/bookings/owner/${bookingId}/verify-payment/`, 'patch', null, 'verify');
+
+  const handleReject = () => {
+    doAction(`/slots/bookings/owner/${bookingId}/reject/`, 'patch', { reason: rejectReason || 'Rejected by owner.' }, 'reject');
+  };
+
   // ── Detail view ────────────────────────────────────
   if (bookingId) {
     return (
@@ -203,6 +250,160 @@ const Bookings = () => {
                     </div>
                   </div>
                 )}
+
+                {/* ── Action Message ── */}
+                {actionMsg && (
+                  <div className={`flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium ${
+                    actionMsg.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}>
+                    {actionMsg.type === 'success' ? <FiCheck size={16} /> : <FiAlertCircle size={16} />}
+                    {actionMsg.text}
+                  </div>
+                )}
+
+                {/* ── Owner Actions ── */}
+                {detail.status === 'pending' && (
+                  <div className="border border-gray-100 rounded-xl p-4 space-y-3">
+                    <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</h4>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={handleAccept}
+                        disabled={!!actionLoading}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition"
+                      >
+                        {actionLoading === 'accept' ? <FiLoader size={14} className="animate-spin" /> : <FiCheck size={14} />}
+                        Accept Booking
+                      </button>
+                      <button
+                        onClick={() => setShowPaymentForm(!showPaymentForm)}
+                        disabled={!!actionLoading}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
+                      >
+                        <FiCreditCard size={14} />
+                        Request Payment
+                      </button>
+                      <button
+                        onClick={() => setShowRejectForm(!showRejectForm)}
+                        disabled={!!actionLoading}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
+                      >
+                        <FiXCircle size={14} />
+                        Reject
+                      </button>
+                    </div>
+
+                    {/* Payment amount form */}
+                    {showPaymentForm && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-gray-50">
+                        <div className="flex-1">
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Min Payment Amount (Rs.)</label>
+                          <input
+                            type="number"
+                            value={paymentAmount}
+                            onChange={e => setPaymentAmount(e.target.value)}
+                            placeholder="e.g. 500"
+                            min="1"
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+                          />
+                        </div>
+                        <button
+                          onClick={handleRequestPayment}
+                          disabled={!!actionLoading}
+                          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
+                        >
+                          {actionLoading === 'request_payment' ? 'Sending...' : 'Send Request'}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Reject reason form */}
+                    {showRejectForm && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-gray-50">
+                        <div className="flex-1">
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Reason (optional)</label>
+                          <input
+                            value={rejectReason}
+                            onChange={e => setRejectReason(e.target.value)}
+                            placeholder="Why are you rejecting?"
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+                          />
+                        </div>
+                        <button
+                          onClick={handleReject}
+                          disabled={!!actionLoading}
+                          className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
+                        >
+                          {actionLoading === 'reject' ? 'Rejecting...' : 'Confirm Reject'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Payment requested — verify or reject */}
+                {detail.status === 'payment_requested' && (
+                  <div className="border border-blue-100 rounded-xl p-4 space-y-3 bg-blue-50/30">
+                    <h4 className="text-xs font-bold text-blue-600 uppercase tracking-wider">Awaiting Payment</h4>
+                    <p className="text-sm text-gray-600">Minimum amount requested: <span className="font-bold text-gray-800">Rs. {fmtMoney(detail.payment_min_amount)}</span></p>
+                    {detail.payment_record ? (
+                      <div className="space-y-2">
+                        <p className="text-sm text-emerald-600 font-semibold">Payment submitted — Rs. {fmtMoney(detail.payment_record.amount_paid)}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={handleVerifyPayment}
+                            disabled={!!actionLoading}
+                            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition"
+                          >
+                            {actionLoading === 'verify' ? <FiLoader size={14} className="animate-spin" /> : <FiShield size={14} />}
+                            Verify & Accept
+                          </button>
+                          <button
+                            onClick={() => setShowRejectForm(!showRejectForm)}
+                            disabled={!!actionLoading}
+                            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
+                          >
+                            <FiXCircle size={14} />
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-sm text-amber-600">Customer has not submitted payment yet.</p>
+                        <button
+                          onClick={() => setShowRejectForm(!showRejectForm)}
+                          disabled={!!actionLoading}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
+                        >
+                          <FiXCircle size={14} />
+                          Reject Booking
+                        </button>
+                      </div>
+                    )}
+
+                    {showRejectForm && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-blue-100">
+                        <div className="flex-1">
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Reason (optional)</label>
+                          <input
+                            value={rejectReason}
+                            onChange={e => setRejectReason(e.target.value)}
+                            placeholder="Why are you rejecting?"
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
+                          />
+                        </div>
+                        <button
+                          onClick={handleReject}
+                          disabled={!!actionLoading}
+                          className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
+                        >
+                          {actionLoading === 'reject' ? 'Rejecting...' : 'Confirm Reject'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Timestamps */}
                 <div className="flex flex-wrap gap-4 text-[11px] text-gray-400 pt-2 border-t border-gray-50">
                   <span>Created: {new Date(detail.created_at).toLocaleString()}</span>

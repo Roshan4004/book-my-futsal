@@ -127,6 +127,8 @@ export function AuthProvider({ children }) {
 
   // ── On mount: validate session against backend, then start timer ─────────────
   useEffect(() => {
+    let cancelled = false;
+
     if (!checkAuth()) {
       setUserSynced(true);
       return;
@@ -138,10 +140,12 @@ export function AuthProvider({ children }) {
 
     const validateSession = async () => {
       try {
-        // The 401 interceptor will auto-refresh if access token is expired
+        // Try /me with current access token
         const res = await axios.get(`${API_BASE_URL}/accounts/auth/me/`, {
           headers: { Authorization: `Bearer ${getAccessToken()}` },
         });
+
+        if (cancelled) return;
 
         // Sync user data from /me (handles role changes by admin)
         if (res.data?.success && res.data?.data) {
@@ -158,21 +162,47 @@ export function AuthProvider({ children }) {
 
         // Session is valid — start the refresh timer
         startTimer();
-      } catch {
-        // /auth/me/ failed AND refresh also failed (interceptor handles that)
-        // → session is dead, clean up
+      } catch (err) {
+        if (cancelled) return;
+
+        // /me failed (likely 401 — access token expired)
+        // Check if refresh token is still alive before giving up
+        if (!isRefreshExpired() && getRefreshToken()) {
+          // Attempt silent refresh
+          const refreshed = await silentRefresh();
+          if (cancelled) return;
+          if (refreshed) {
+            // Retry /me with the new access token
+            try {
+              const retryRes = await axios.get(`${API_BASE_URL}/accounts/auth/me/`, {
+                headers: { Authorization: `Bearer ${getAccessToken()}` },
+              });
+              if (cancelled) return;
+              if (retryRes.data?.success && retryRes.data?.data) {
+                updateUser(retryRes.data.data);
+              }
+              startTimer();
+              return; // Success — don't clear auth
+            } catch {
+              if (cancelled) return;
+              // Retry also failed — session is truly dead
+            }
+          }
+        }
+
+        // Refresh failed or refresh token expired — clean up
         clearAuth();
         if (!shouldSkipRedirect) {
           navigate('/login', { replace: true });
         }
       } finally {
-        setUserSynced(true);
+        if (!cancelled) setUserSynced(true);
       }
     };
 
     validateSession();
 
-    return () => stopTimer();
+    return () => { cancelled = true; stopTimer(); };
     // Only run on mount — NOT on every location change
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

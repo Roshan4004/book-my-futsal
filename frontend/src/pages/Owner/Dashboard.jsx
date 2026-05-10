@@ -46,6 +46,7 @@ const Skeleton = ({ className = '' }) => <div className={`animate-pulse bg-gradi
 const slotBoxStyle = (state) => ({
   open: 'bg-emerald-100 border-emerald-300 hover:bg-emerald-200 text-emerald-800',
   booked: 'bg-blue-100 border-blue-300 hover:bg-blue-200 text-blue-800',
+  completed: 'bg-teal-50 border-teal-200 text-teal-600',
   pending: 'bg-amber-100 border-amber-300 hover:bg-amber-200 text-amber-800',
   blocked: 'bg-red-100 border-red-200 hover:bg-red-200 text-red-700',
   elapsed: 'bg-gray-100 border-gray-200 text-gray-400',
@@ -449,7 +450,7 @@ const Dashboard = () => {
                 <div className="space-y-2.5 text-sm">
                   <div className="flex justify-between"><span className="text-gray-400">Time</span><span className="font-semibold text-gray-800">{fmtTime(selectedSlot.start_time)} – {fmtTime(selectedSlot.end_time)}</span></div>
                   <div className="flex justify-between"><span className="text-gray-400">Date</span><span className="font-medium text-gray-700">{fmtDate(slotsDate)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-400">Status</span><span className={`capitalize font-semibold ${{ open: 'text-emerald-600', booked: 'text-blue-600', pending: 'text-amber-600', blocked: 'text-red-600', elapsed: 'text-gray-400', payment_requested: 'text-violet-600' }[selectedSlot.state] || 'text-gray-500'}`}>{selectedSlot.state === 'payment_requested' ? 'Payment Requested' : selectedSlot.state}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-400">Status</span><span className={`capitalize font-semibold ${{ open: 'text-emerald-600', booked: 'text-blue-600', completed: 'text-teal-600', pending: 'text-amber-600', blocked: 'text-red-600', elapsed: 'text-gray-400', payment_requested: 'text-violet-600' }[selectedSlot.state] || 'text-gray-500'}`}>{selectedSlot.state === 'payment_requested' ? 'Payment Requested' : selectedSlot.state}</span></div>
                   <div className="flex justify-between"><span className="text-gray-400">Price</span><span className="font-medium text-gray-700">Rs. {selectedSlot.price}</span></div>
                   {selectedSlot.booking_customer && <div className="flex justify-between"><span className="text-gray-400">Customer</span><span className="font-medium text-gray-700">{selectedSlot.booking_customer}</span></div>}
                   {selectedSlot.blocked_reason && <div className="flex justify-between"><span className="text-gray-400">Reason</span><span className="font-medium text-gray-600">{selectedSlot.blocked_reason}</span></div>}
