@@ -335,7 +335,15 @@ class OwnerBookingViewSet(viewsets.GenericViewSet):
     def retrieve(self, request, pk=None):
         """Get details of a specific booking."""
         self.check_futsal_ownership()
+        futsal = request.user.futsal
+
+        # Lazy finalize elapsed bookings for the booking's date
+        from datetime import date as date_cls
+        from slots_booking.utilities.booking_finalizer import finalize_elapsed_bookings
         booking = self.get_object()
+        finalize_elapsed_bookings(futsal.pk, booking.booking_date)
+
+        # Also check payment expiry
         check_and_expire_booking(booking)
         booking.refresh_from_db()
         

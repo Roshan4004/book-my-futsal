@@ -224,10 +224,10 @@ class OwnerDashboardViewSet(viewsets.ViewSet):
 
         open_count = sum(1 for s in slots if s.state == 'open')
 
-        # ── Recent bookings (latest 7) ─────────────────────────
+        # ── Recent bookings (latest 4) ─────────────────────────
         recent_bookings = Booking.objects.filter(
             futsal=futsal,
-        ).select_related('slot', 'customer').order_by('-created_at')[:7]
+        ).select_related('slot', 'customer').order_by('-created_at')[:4]
 
         # ── Recent reviews (latest 5) ──────────────────────────
         recent_reviews = Review.objects.filter(

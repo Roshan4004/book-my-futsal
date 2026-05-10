@@ -66,10 +66,29 @@ def finalize_elapsed_bookings(futsal_id, query_date):
         elapsed_booking_q = Q(futsal_id=futsal_id, slot_id__in=elapsed_slot_ids)
 
     # ── 1. booked → completed ────────────────────────────
-    result['completed'] = Booking.objects.filter(
-        elapsed_booking_q,
-        status='booked',
-    ).update(status='completed')
+    # Fetch before bulk update so we can send notifications
+    completed_bookings = list(
+        Booking.objects.filter(
+            elapsed_booking_q,
+            status='booked',
+        ).select_related('slot', 'futsal', 'customer', 'futsal__owner')
+    )
+
+    if completed_bookings:
+        completed_ids = [b.pk for b in completed_bookings]
+        result['completed'] = Booking.objects.filter(
+            pk__in=completed_ids,
+        ).update(status='completed')
+
+        # Also mark the slots as completed
+        completed_slot_ids = [b.slot_id for b in completed_bookings]
+        SlotInstance.objects.filter(
+            pk__in=completed_slot_ids,
+            state='booked',
+        ).update(state='completed')
+
+        # Send completion notifications (async)
+        _notify_completed_async(completed_bookings)
 
     # ── 2. pending / payment_requested → cancelled ───────
     auto_cancel_bookings = list(
@@ -96,7 +115,7 @@ def finalize_elapsed_bookings(futsal_id, query_date):
             state__in=['pending', 'booked'],
         ).update(state='open')
 
-        # ── Send async notification to owner ─────────────
+        # ── Send async email notification to owner ─────────────
         _notify_owner_cancelled_async(auto_cancel_bookings)
 
     if result['completed'] or result['cancelled']:
@@ -106,6 +125,50 @@ def finalize_elapsed_bookings(futsal_id, query_date):
         )
 
     return result
+
+
+def _notify_completed_async(bookings):
+    """
+    Create in-app notifications for auto-completed bookings.
+    Notifies both customer and owner.
+    """
+    if not bookings:
+        return
+
+    def _send():
+        try:
+            from slots_booking.utilities.notification_helpers import create_notification
+
+            for b in bookings:
+                futsal_name = b.futsal.name
+                slot_info = f"{b.booking_date.strftime('%b %d')} {b.slot.start_time.strftime('%I:%M %p')}"
+
+                # Notify customer (if not a walk-in)
+                if b.customer:
+                    create_notification(
+                        user=b.customer,
+                        notification_type='booking_completed',
+                        title='Booking completed',
+                        message=f'Your booking at {futsal_name} on {slot_info} has been completed. Hope you enjoyed your game!',
+                        booking=b,
+                        category='success',
+                    )
+
+                # Notify owner
+                customer_name = b.customer.full_name if b.customer else 'Walk-in'
+                create_notification(
+                    user=b.futsal.owner,
+                    notification_type='booking_completed',
+                    title='Booking completed',
+                    message=f'Booking by {customer_name} on {slot_info} has been auto-completed.',
+                    booking=b,
+                    category='success',
+                )
+        except Exception as e:
+            logger.error(f"[BookingFinalizer] Failed to send completion notifications: {e}")
+
+    thread = threading.Thread(target=_send, daemon=True)
+    thread.start()
 
 
 def _notify_owner_cancelled_async(bookings):

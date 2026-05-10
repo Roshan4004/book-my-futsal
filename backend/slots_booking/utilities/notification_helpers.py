@@ -168,6 +168,7 @@ def notify_booking_event(booking, event_type, extra_message=''):
             title=target['title'],
             message=target['message'],
             booking=booking,
+            category=target.get('category', 'info'),
         )
         
         # FCM push (async)
@@ -202,6 +203,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'📅 New booking: {customer_name}',
                     'message': f'{customer_name} booked a slot at {futsal_name} on {slot_info}. Please review and respond.',
                     'push_body': f'{customer_name} booked {slot_info}',
+                    'category': 'info',
                 },
             ],
         },
@@ -212,6 +214,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'✅ Booking confirmed!',
                     'message': f'Your booking at {futsal_name} on {slot_info} has been confirmed. See you there!',
                     'push_body': f'Booking at {futsal_name} confirmed!',
+                    'category': 'success',
                 },
             ],
         },
@@ -226,6 +229,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                         + (f' {extra_message}' if extra_message else '')
                     ),
                     'push_body': f'Payment Rs.{booking.payment_min_amount} needed for {slot_info}',
+                    'category': 'warning',
                 },
             ],
         },
@@ -236,6 +240,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'💰 Payment submitted: {customer_name}',
                     'message': f'{customer_name} submitted payment for {slot_info}. Please verify.',
                     'push_body': f'{customer_name} submitted payment for {slot_info}',
+                    'category': 'info',
                 },
             ],
         },
@@ -246,6 +251,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'✅ Payment verified!',
                     'message': f'Your payment for {futsal_name} on {slot_info} has been verified. Booking confirmed!',
                     'push_body': f'Payment verified — booking confirmed!',
+                    'category': 'success',
                 },
             ],
         },
@@ -259,12 +265,14 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'⏰ Booking expired',
                     'message': f'Your booking at {futsal_name} for {slot_info} was cancelled — payment window expired.',
                     'push_body': f'Booking expired — payment not submitted',
+                    'category': 'warning',
                 },
                 {
                     'user': owner,
                     'title': f'⏰ Booking expired: {customer_name}',
                     'message': f'{customer_name}\'s booking for {slot_info} expired — payment not submitted. Slot is now open.',
                     'push_body': f'{customer_name}\'s booking expired',
+                    'category': 'warning',
                 },
             ],
         },
@@ -275,6 +283,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'🏁 Booking completed!',
                     'message': f'Your session at {futsal_name} on {slot_info} is complete. Leave a review!',
                     'push_body': f'Session at {futsal_name} complete — leave a review!',
+                    'category': 'success',
                 },
             ],
         },
@@ -285,6 +294,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'⭐ New review from {customer_name}',
                     'message': f'{customer_name} left a review for {futsal_name}.',
                     'push_body': f'New review from {customer_name}',
+                    'category': 'info',
                 },
             ],
         },
@@ -301,6 +311,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'❌ Booking cancelled by {customer_name}',
                     'message': f'{customer_name} cancelled their booking for {slot_info}.{reason_text}',
                     'push_body': f'{customer_name} cancelled booking for {slot_info}',
+                    'category': 'danger',
                 },
             ]
         elif booking.cancelled_by == 'owner':
@@ -310,6 +321,7 @@ def _get_notification_config(booking, event_type, extra_message=''):
                     'title': f'❌ Booking cancelled',
                     'message': f'Your booking at {futsal_name} for {slot_info} was cancelled by the owner.{reason_text}',
                     'push_body': f'Booking at {futsal_name} cancelled',
+                    'category': 'danger',
                 },
             ]
         else:

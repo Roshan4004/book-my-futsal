@@ -123,7 +123,7 @@ class SlotInstance(models.Model):
     Price is snapshotted at generation time from WeeklySchedule (or Futsal default).
     
     State lifecycle:
-        open → pending (booking started) → booked (payment confirmed)
+        open → pending (booking started) → booked (payment confirmed) → completed (time passed)
         open → blocked (by owner via Closure)
         open/blocked → elapsed (time has passed, not actively updated — for display only)
     """
@@ -132,6 +132,7 @@ class SlotInstance(models.Model):
         ('open', 'Open'),
         ('pending', 'Pending'),
         ('booked', 'Booked'),
+        ('completed', 'Completed'),
         ('blocked', 'Blocked'),
         ('elapsed', 'Elapsed'),
     ]

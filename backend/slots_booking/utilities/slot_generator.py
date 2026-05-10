@@ -196,7 +196,7 @@ def daily_slot_cron():
     
     logger.info(f"[Cron] Generated {total_created} slots across {active_futsals.count()} futsals for {target_date}")
     
-    # Cleanup: delete past non-booked slots
+    # Cleanup: delete past non-booked/non-completed slots
     deleted_count, _ = SlotInstance.objects.filter(
         date__lt=today,
         state__in=['open', 'pending', 'blocked', 'elapsed'],
@@ -207,15 +207,23 @@ def daily_slot_cron():
     if deleted_count:
         logger.info(f"[Cron] Cleaned up {deleted_count} past non-booked slots")
         
-    # Mark elapsed booked slots as completed
+    # Mark elapsed booked slots as completed (both booking AND slot)
     from slots_booking.models import Booking
-    completed_count = Booking.objects.filter(
+    booked_past = Booking.objects.filter(
         status='booked',
         slot__date__lt=today,
-    ).update(status='completed')
-    
+    )
+    completed_count = booked_past.count()
     if completed_count:
-        logger.info(f"[Cron] Marked {completed_count} past bookings as completed")
+        # Mark the slots as completed
+        slot_ids = list(booked_past.values_list('slot_id', flat=True))
+        SlotInstance.objects.filter(
+            pk__in=slot_ids,
+            state='booked',
+        ).update(state='completed')
+        # Mark the bookings as completed
+        booked_past.update(status='completed')
+        logger.info(f"[Cron] Marked {completed_count} past bookings and their slots as completed")
     
     return total_created
 
