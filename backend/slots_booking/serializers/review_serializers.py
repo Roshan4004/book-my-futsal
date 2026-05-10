@@ -49,7 +49,7 @@ class ReviewCreateUpdateSerializer(serializers.Serializer):
         help_text="1-5 star rating",
     )
     review_text = serializers.CharField(
-        required=False, default='',
+        required=False, default='', allow_blank=True,
         help_text="Optional review text",
     )
 

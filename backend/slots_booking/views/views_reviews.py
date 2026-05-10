@@ -53,13 +53,43 @@ class ReviewViewSet(viewsets.GenericViewSet):
         
         reviews = ReviewSerializer(queryset, many=True, context={'request': request}).data
         
+        # Build review eligibility info for authenticated users
+        eligibility = None
+        if request.user and request.user.is_authenticated:
+            latest_booking = Booking.objects.filter(
+                futsal_id=futsal_id,
+                customer=request.user,
+                status='completed',
+            ).order_by('-booking_date', '-slot__start_time').first()
+            
+            existing_review = Review.objects.filter(
+                futsal_id=futsal_id,
+                customer=request.user,
+            ).first()
+            
+            has_completed = latest_booking is not None
+            within_window = (
+                has_completed and
+                timezone.now().date() <= latest_booking.booking_date + timedelta(days=7)
+            )
+            
+            eligibility = {
+                'can_review': has_completed and not existing_review and within_window,
+                'can_edit': has_completed and existing_review is not None and within_window,
+                'has_reviewed': existing_review is not None,
+                'window_expired': has_completed and not within_window,
+                'existing_review_id': str(existing_review.id) if existing_review else None,
+                'latest_booking_date': latest_booking.booking_date.isoformat() if latest_booking else None,
+            }
+        
         return Response({
             'success': True,
             'message': 'Reviews fetched successfully.',
             'data': {
                 'reviews': reviews,
                 'total': total,
-                'average_rating': round(avg_rating, 1) if avg_rating else None
+                'average_rating': round(avg_rating, 1) if avg_rating else None,
+                'review_eligibility': eligibility,
             }
         })
 

@@ -39,7 +39,7 @@ class CustomerBookingViewSet(viewsets.GenericViewSet):
         # This prevents customers from seeing other users' bookings.
         return Booking.objects.filter(customer=self.request.user).select_related(
             'slot', 'futsal', 'payment_record'
-        )
+        ).prefetch_related('review__customer', 'review__reply')
     
     @extend_schema(
         summary="Create a booking",
@@ -287,7 +287,7 @@ class OwnerBookingViewSet(viewsets.GenericViewSet):
             
         return Booking.objects.filter(futsal__owner=self.request.user).select_related(
             'slot', 'customer', 'payment_record'
-        )
+        ).prefetch_related('review__customer', 'review__reply')
     
     def check_futsal_ownership(self):
         if not self.request.user.is_owner() or not hasattr(self.request.user, 'futsal'):
