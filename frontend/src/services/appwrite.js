@@ -1,8 +1,11 @@
 /**
  * Appwrite Service — Direct image uploads via REST API.
  *
- * Uses the Appwrite REST API with the server-side API key for uploads.
+ * Uses the Appwrite REST API with client-side project auth.
  * No SDK dependency — just fetch().
+ *
+ * IMPORTANT: Bucket permissions in Appwrite console must allow
+ * create/read for "Any" or "All Users" for this to work.
  *
  * Functions:
  * - uploadImage(file)     → upload to futsal bucket, returns file_id
@@ -12,7 +15,6 @@
 
 const ENDPOINT = import.meta.env.VITE_APPWRITE_ENDPOINT;
 const PROJECT_ID = import.meta.env.VITE_APPWRITE_PROJECT_ID;
-const API_KEY = import.meta.env.VITE_APPWRITE_API_KEY;
 const BUCKET_ID = import.meta.env.VITE_APPWRITE_FUTSAL_BUCKET_ID;
 
 /**
@@ -43,7 +45,6 @@ export async function uploadImage(file) {
       method: 'POST',
       headers: {
         'X-Appwrite-Project': PROJECT_ID,
-        'X-Appwrite-Key': API_KEY,
       },
       body: formData,
     }
@@ -71,7 +72,6 @@ export async function deleteImage(fileId) {
       method: 'DELETE',
       headers: {
         'X-Appwrite-Project': PROJECT_ID,
-        'X-Appwrite-Key': API_KEY,
       },
     }
   );

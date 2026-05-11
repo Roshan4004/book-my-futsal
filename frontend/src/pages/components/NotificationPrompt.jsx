@@ -26,8 +26,17 @@ const NotificationPrompt = () => {
 
   const handleEnable = async () => {
     setLoading(true);
-    await requestNotificationPermission();
-    setVisible(false);
+    try {
+      const permission = await Notification.requestPermission();
+      // Close popup immediately regardless of result
+      setVisible(false);
+      // If granted, register FCM token in background (don't await)
+      if (permission === 'granted') {
+        requestNotificationPermission().catch(() => {});
+      }
+    } catch {
+      setVisible(false);
+    }
   };
 
   const handleDismiss = () => {
