@@ -245,8 +245,7 @@ const FutsalDetail = () => {
                       return (
                         <button key={slot.id} onClick={() => clickable && handleSlotClick(slot)} disabled={!clickable}
                           className={`relative rounded-xl p-3 text-left transition-all ${style.bg} ${style.cursor} ${borderClass} ${!clickable ? "opacity-75 cursor-not-allowed" : ""}`}>
-                          <div className={`text-sm font-bold ${style.text}`}>{fmtTShort(slot.start_time)}</div>
-                          <div className="text-[10px] text-gray-400">{fmtTShort(slot.start_time)} – {fmtTShort(slot.end_time)}</div>
+                          <div className={`text-sm font-bold ${style.text}`}>{fmtT(slot.start_time)} – {fmtT(slot.end_time)}</div>
                           <div className="mt-1.5 flex items-center justify-between gap-1">
                             <span className={`text-[10px] font-semibold uppercase tracking-wide ${style.text} truncate`}>{style.label}</span>
                             {isMine

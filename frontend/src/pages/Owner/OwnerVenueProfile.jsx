@@ -509,7 +509,7 @@ const OwnerVenueProfile = () => {
                   <FiCalendar className="text-emerald-600" /> Weekly Schedule
                 </h2>
                 <button 
-                  onClick={openScheduleModal}
+                  onClick={() => openScheduleModal()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-600 hover:bg-emerald-50 transition-colors"
                 >
                   <FiEdit2 size={12} /> Edit Schedule

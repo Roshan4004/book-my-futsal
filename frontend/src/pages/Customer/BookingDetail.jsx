@@ -14,6 +14,13 @@ import { uploadImage, getImageUrl } from '../../services/appwrite';
 const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); };
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':'); const hr = +h % 12 || 12; return `${hr}:${m} ${+h >= 12 ? 'PM' : 'AM'}`; };
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString('en-NP');
+const fmtDelay = (m) => (Number(m) > 0 ? `+${Number(m)}m` : '');
+
+const isCancelableNow = (bookingDate, slotStartTime) => {
+  if (!bookingDate || !slotStartTime) return false;
+  const slotStart = new Date(`${bookingDate}T${slotStartTime}`);
+  return Date.now() <= (slotStart.getTime() - 60 * 60 * 1000);
+};
 
 const StatusBadge = ({ status }) => {
   const m = {
@@ -95,6 +102,7 @@ const BookingDetail = () => {
 
   // Countdown
   const { remaining, expired } = useCountdown(detail?.expires_at);
+  const canCancelBooking = detail ? isCancelableNow(detail.booking_date, detail.slot_start_time) : false;
 
   // Cancel booking
   const handleCancel = async () => {
@@ -305,6 +313,7 @@ const BookingDetail = () => {
 
                 {/* Extra info */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  {(detail.delay_minutes || 0) > 0 && <div className="sm:col-span-2 flex justify-between px-3 py-2 rounded-lg bg-indigo-50"><span className="text-indigo-500">Delay</span><span className="text-indigo-700 font-semibold">{fmtDelay(detail.delay_minutes)}</span></div>}
                   <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Min Payment</span><span className="text-gray-700 font-medium">Rs. {fmtMoney(detail.payment_min_amount)}</span></div>
                   {detail.cancellation_reason && <div className="sm:col-span-2 flex justify-between px-3 py-2 rounded-lg bg-red-50"><span className="text-red-400">Cancel Reason</span><span className="text-red-600 font-medium">{detail.cancellation_reason}</span></div>}
                   {detail.cancelled_by && <div className="flex justify-between px-3 py-2 rounded-lg bg-red-50"><span className="text-red-400">Cancelled By</span><span className="text-red-600 font-medium capitalize">{detail.cancelled_by}</span></div>}
@@ -359,22 +368,37 @@ const BookingDetail = () => {
                   </div>
                 )}
 
-                {/* Cancel action (pending only) */}
-                {detail.status === 'pending' && (
+                {/* Cancel action */}
+                {['pending', 'payment_requested', 'booked'].includes(detail.status) && (
                   <div className="border border-gray-100 rounded-xl p-4 space-y-3">
                     <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</h4>
+                    {!canCancelBooking && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700 font-medium">
+                        Cancellation is only allowed until 1 hour before the slot starts.
+                      </div>
+                    )}
+                    {detail.status === 'booked' && canCancelBooking && detail.payment_record && (
+                      <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
+                        If you cancel now, your payment (Rs. {fmtMoney(detail.payment_record.amount_paid)}) will not be refunded.
+                      </div>
+                    )}
+                    {detail.status === 'payment_requested' && detail.payment_record && canCancelBooking && (
+                      <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
+                        If you cancel now, your submitted payment (Rs. {fmtMoney(detail.payment_record.amount_paid)}) will not be refunded.
+                      </div>
+                    )}
                     <button onClick={() => setShowCancelForm(!showCancelForm)} disabled={!!actionLoading}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition">
                       <FiX size={14} />Cancel Booking
                     </button>
-                    {showCancelForm && (
+                    {showCancelForm && canCancelBooking && (
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-gray-50">
                         <div className="flex-1">
-                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Reason (optional)</label>
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Reason <span className="text-red-500">*</span></label>
                           <input value={cancelReason} onChange={e => setCancelReason(e.target.value)}
                             placeholder="Why are you cancelling?" className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200" />
                         </div>
-                        <button onClick={handleCancel} disabled={!!actionLoading}
+                        <button onClick={handleCancel} disabled={!!actionLoading || !cancelReason.trim()}
                           className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition">
                           {actionLoading === 'cancel' ? 'Cancelling...' : 'Confirm Cancel'}
                         </button>

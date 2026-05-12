@@ -14,6 +14,7 @@ import { getImageUrl } from '../../services/appwrite';
 const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':'); const hr = +h % 12 || 12; return `${hr}:${m} ${+h >= 12 ? 'PM' : 'AM'}`; };
 const fmtMoney = (v) => { const n = Number(v) || 0; return n.toLocaleString('en-NP'); };
+const fmtDelay = (m) => (Number(m) > 0 ? `+${Number(m)}m` : '');
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Status' },
@@ -77,6 +78,8 @@ const Bookings = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   // Debounce search
   useEffect(() => {
@@ -123,6 +126,8 @@ const Bookings = () => {
     setDetailLoading(false);
   }, []);
 
+
+
   useEffect(() => { fetchDetail(bookingId); }, [bookingId, fetchDetail]);
 
   // ── SSE — refetch on booking changes (list + detail) ─
@@ -161,8 +166,10 @@ const Bookings = () => {
         setDetail(config.data.data);
         setShowRejectForm(false);
         setShowPaymentForm(false);
+        setShowCancelForm(false);
         setRejectReason('');
         setPaymentAmount('');
+        setCancelReason('');
       } else {
         setActionMsg({ type: 'error', text: config.data?.message || 'Action failed.' });
       }
@@ -185,6 +192,14 @@ const Bookings = () => {
 
   const handleReject = () => {
     doAction(`/slots/bookings/owner/${bookingId}/reject/`, 'patch', { reason: rejectReason || 'Rejected by owner.' }, 'reject');
+  };
+
+  const handleOwnerCancel = () => {
+    if (!cancelReason.trim()) {
+      setActionMsg({ type: 'error', text: 'Cancellation reason is required.' });
+      return;
+    }
+    doAction(`/slots/bookings/owner/${bookingId}/cancel/`, 'post', { reason: cancelReason.trim() }, 'cancel');
   };
 
   // ── Detail view ────────────────────────────────────
@@ -232,6 +247,7 @@ const Bookings = () => {
                 </div>
                 {/* Extra info */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  {(detail.delay_minutes || 0) > 0 && <div className="sm:col-span-2 flex justify-between px-3 py-2 rounded-lg bg-indigo-50"><span className="text-indigo-500">Delay</span><span className="text-indigo-700 font-semibold">{fmtDelay(detail.delay_minutes)}</span></div>}
                   {detail.customer_email && <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Email</span><span className="text-gray-700 font-medium">{detail.customer_email}</span></div>}
                   {detail.customer_phone && <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Phone</span><span className="text-gray-700 font-medium">{detail.customer_phone}</span></div>}
                   <div className="flex justify-between px-3 py-2 rounded-lg bg-gray-50/50"><span className="text-gray-400">Type</span><span className="text-gray-700 font-medium">{detail.is_manual ? 'Walk-in' : 'Online'}</span></div>
@@ -292,7 +308,7 @@ const Bookings = () => {
                   </div>
                 )}
 
-                {/* ── Owner Actions ── */}
+                {/* ── Owner Actions: Pending Only ── */}
                 {detail.status === 'pending' && (
                   <div className="border border-gray-100 rounded-xl p-4 space-y-3">
                     <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</h4>
@@ -365,6 +381,54 @@ const Bookings = () => {
                           className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-semibold hover:bg-red-600 disabled:opacity-50 transition"
                         >
                           {actionLoading === 'reject' ? 'Rejecting...' : 'Confirm Reject'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ── Owner Actions: Booked Cancellation Only ── */}
+                {detail.status === 'booked' && (
+                  <div className="border border-gray-100 rounded-xl p-4 space-y-3">
+                    <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</h4>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => setShowCancelForm(!showCancelForm)}
+                        disabled={!!actionLoading}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-50 transition"
+                      >
+                        <FiXCircle size={14} />
+                        Cancel Booking
+                      </button>
+                    </div>
+
+                    <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
+                      Please contact the user ASAP at <span className="font-bold">{detail.customer_phone || 'N/A'}</span> to inform about the cancellation.
+                    </div>
+
+                    {detail.payment_record && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700 font-medium">
+                        If you cancel this booking, the payment (Rs. {fmtMoney(detail.payment_record.amount_paid)}) should be refunded. Keep refund reference if applicable.
+                      </div>
+                    )}
+
+                    {showCancelForm && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-gray-50">
+                        <div className="flex-1">
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Cancellation reason *</label>
+                          <input
+                            value={cancelReason}
+                            onChange={e => setCancelReason(e.target.value)}
+                            placeholder="Why are you cancelling this booking?"
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-200"
+                          />
+                        </div>
+                        <button
+                          onClick={handleOwnerCancel}
+                          disabled={!!actionLoading}
+                          className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-50 transition"
+                        >
+                          {actionLoading === 'cancel' ? 'Cancelling...' : 'Confirm Cancel'}
                         </button>
                       </div>
                     )}
@@ -555,6 +619,7 @@ const Bookings = () => {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
+                        {(b.delay_minutes || 0) > 0 && <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">{fmtDelay(b.delay_minutes)}</span>}
                         <p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p>
                         <StatusBadge status={b.status} />
                       </div>
@@ -581,7 +646,10 @@ const Bookings = () => {
                     <div className="col-span-2"><p className="text-sm text-gray-700">{fmtDate(b.booking_date)}</p></div>
                     <div className="col-span-2"><p className="text-sm text-gray-600">{fmtTime(b.slot_start_time)} – {fmtTime(b.slot_end_time)}</p></div>
                     <div className="col-span-1"><p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p></div>
-                    <div className="col-span-2"><StatusBadge status={b.status} /></div>
+                    <div className="col-span-2">
+                      <StatusBadge status={b.status} />
+                      {(b.delay_minutes || 0) > 0 && <p className="mt-1 text-[10px] font-semibold text-indigo-600">Delayed {fmtDelay(b.delay_minutes)}</p>}
+                    </div>
                     <div className="col-span-2 flex items-center justify-end gap-2">
                       {b.is_manual && <span className="text-[10px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-md">Manual</span>}
                       <FiChevronRight size={14} className="text-gray-300 group-hover:text-emerald-500 transition shrink-0" />

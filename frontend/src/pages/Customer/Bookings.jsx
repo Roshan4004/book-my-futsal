@@ -13,6 +13,7 @@ import { useSSE } from '../../hooks/useSSE';
 const fmtDate = (d) => { if (!d) return '—'; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':'); const hr = +h % 12 || 12; return `${hr}:${m} ${+h >= 12 ? 'PM' : 'AM'}`; };
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString('en-NP');
+const fmtDelay = (m) => (Number(m) > 0 ? `+${Number(m)}m` : '');
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Status' },
@@ -249,6 +250,7 @@ const Bookings = () => {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          {(b.delay_minutes || 0) > 0 && <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">{fmtDelay(b.delay_minutes)}</span>}
                           <p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p>
                           <StatusBadge status={b.status} />
                         </div>
@@ -271,7 +273,10 @@ const Bookings = () => {
                       <div className="col-span-2"><p className="text-sm text-gray-700">{fmtDate(b.booking_date)}</p></div>
                       <div className="col-span-2"><p className="text-sm text-gray-600">{fmtTime(b.slot_start_time)} – {fmtTime(b.slot_end_time)}</p></div>
                       <div className="col-span-2"><p className="text-sm font-semibold text-gray-800">Rs.{fmtMoney(b.final_price)}</p></div>
-                      <div className="col-span-2"><StatusBadge status={b.status} /></div>
+                      <div className="col-span-2">
+                        <StatusBadge status={b.status} />
+                        {(b.delay_minutes || 0) > 0 && <p className="mt-1 text-[10px] font-semibold text-indigo-600">Delayed {fmtDelay(b.delay_minutes)}</p>}
+                      </div>
                       <div className="col-span-1 flex justify-end">
                         {isPaymentNeeded && <span className="text-orange-500 text-xs font-bold mr-1">⚠</span>}
                         <FiChevronRight size={14} className="text-gray-300 group-hover:text-emerald-500 transition shrink-0" />
