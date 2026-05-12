@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "./Layout";
+import ReviewsModal from "./ReviewsModal";
 import api from "../../services/api";
 import { useSSE } from "../../hooks/useSSE";
 import { getUser } from "../../store/authStore";
@@ -75,6 +76,9 @@ const FutsalDetail = () => {
   const [editComment, setEditComment] = useState('');
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState(null);
+
+  // Reviews modal
+  const [reviewsModalOpen, setReviewsModalOpen] = useState(false);
 
   // Date chips
   const dateChips = useMemo(() => {
@@ -349,7 +353,12 @@ const FutsalDetail = () => {
           <div className="mt-10 rounded-2xl bg-white shadow-sm border border-gray-100 p-6 mb-16">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold text-gray-800">Reviews</h2>
-              <div className="flex items-center gap-2"><Stars rating={reviewStats.avg||0} size={16}/><span className="font-bold text-gray-700">{(reviewStats.avg||0).toFixed(1)}</span><span className="text-sm text-gray-400">({reviewStats.total})</span></div>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2"><Stars rating={reviewStats.avg||0} size={16}/><span className="font-bold text-gray-700">{(reviewStats.avg||0).toFixed(1)}</span><span className="text-sm text-gray-400">({reviewStats.total})</span></div>
+                {reviewStats.total > 0 && (
+                  <button onClick={() => setReviewsModalOpen(true)} className="text-xs text-blue-600 hover:text-blue-800 font-semibold">View all →</button>
+                )}
+              </div>
             </div>
 
             {/* ── Write / Edit Review (eligibility-driven) ── */}
@@ -538,6 +547,15 @@ const FutsalDetail = () => {
           </div>
         </div>
       )}
+
+      {/* ═══ REVIEWS MODAL ════════════════════════════════ */}
+      <ReviewsModal 
+        isOpen={reviewsModalOpen} 
+        onClose={() => setReviewsModalOpen(false)} 
+        reviews={reviews} 
+        currentUserId={currentUserId}
+        futsalName={futsal?.name}
+      />
     </Layout>
   );
 };

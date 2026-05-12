@@ -164,6 +164,7 @@ class ReviewViewSet(viewsets.GenericViewSet):
 
 
 @extend_schema_view(
+    list=extend_schema(tags=['Reviews (Owner)']),
     reply=extend_schema(tags=['Reviews (Owner)']),
     pin=extend_schema(tags=['Reviews (Owner)']),
 )
@@ -178,7 +179,7 @@ class OwnerReviewViewSet(viewsets.GenericViewSet):
     def get_queryset(self):
         if not hasattr(self.request.user, 'futsal'):
             return Review.objects.none()
-        return Review.objects.filter(futsal__owner=self.request.user)
+        return Review.objects.filter(futsal__owner=self.request.user).select_related('customer', 'reply', 'reply__owner')
         
     def check_futsal_ownership(self):
         if not self.request.user.is_owner() or not hasattr(self.request.user, 'futsal'):
@@ -187,6 +188,35 @@ class OwnerReviewViewSet(viewsets.GenericViewSet):
                 error_reason='futsal_required',
                 status_code=status.HTTP_403_FORBIDDEN
             )
+
+    @extend_schema(
+        summary="List all reviews for owner's futsal",
+        description="List all reviews for the owner's futsal.",
+        responses={200: ReviewListResponseSerializer}
+    )
+    def list(self, request):
+        """List all reviews for owner's futsal."""
+        self.check_futsal_ownership()
+        queryset = self.get_queryset()
+        
+        # Calculate stats
+        total = queryset.count()
+        avg_rating = queryset.aggregate(Avg('rating'))['rating__avg']
+        
+        # Sort by pinned first, then by created_at
+        queryset = queryset.order_by('-is_pinned', '-created_at')
+        
+        reviews = ReviewSerializer(queryset, many=True, context={'request': request}).data
+        
+        return Response({
+            'success': True,
+            'message': 'Reviews fetched successfully.',
+            'data': {
+                'reviews': reviews,
+                'total': total,
+                'average_rating': round(avg_rating, 1) if avg_rating else None,
+            }
+        })
 
     @extend_schema(
         summary="Reply to a review",

@@ -23,6 +23,7 @@ import Profile from './pages/Profile/Profile';
 // Protected pages
 import OwnerDashboard from './pages/Owner/Dashboard';
 import OwnerBookings from './pages/Owner/Bookings';
+import OwnerReviews from './pages/Owner/Reviews';
 import OwnerVenueProfile from './pages/Owner/OwnerVenueProfile';
 import OwnerClosures from './pages/Owner/OwnerClosures';
 import FutsalOnboarding from './pages/Owner/FutsalOnboarding';
@@ -100,6 +101,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['owner']}>
                 <OwnerBookings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/owner/reviews"
+            element={
+              <ProtectedRoute allowedRoles={['owner']}>
+                <OwnerReviews />
               </ProtectedRoute>
             }
           />
