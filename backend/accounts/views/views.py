@@ -25,6 +25,9 @@ from ..serializers.core_auth_serializers import (
     OnboardingDetailSerializer,
     OnboardingUpdateSerializer,
     OnboardingResponseSerializer,
+    ProfileUpdateSerializer,
+    ChangePasswordSerializer,
+    SetPasswordSerializer,
 )
 from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
 from ..serializers.registration_serializers import (
@@ -100,20 +103,7 @@ class AuthViewSet(viewsets.ViewSet):
                 'success': True,
                 'message': 'Login successful',
                 'data': {
-                    'user': {
-                        'id': str(user.id),
-                        'email': user.email,
-                        'username': user.username,
-                        'full_name': user.full_name,
-                        'phone_number': user.phone_number,
-                        'role': user.role,
-                        'is_email_verified': user.is_email_verified,
-                        'auth_provider': user.auth_provider,
-                        'profile_photo_url': user.profile_photo_url,
-                        'is_onboarding_required': is_onboarding_required,
-                        'requires_email_verification': requires_email_verification,
-                        'created_at': user.created_at.isoformat(),
-                    },
+                    'user': MeSerializer(user).data,
                     'tokens': {
                         'access': access_token,
                         'refresh': refresh_token,
@@ -256,20 +246,7 @@ class AuthViewSet(viewsets.ViewSet):
                 'success': True,
                 'message': 'Registration successful. Please verify your email.',
                 'data': {
-                    'user': {
-                        'id': str(user.id),
-                        'email': user.email,
-                        'username': user.username,
-                        'full_name': user.full_name,
-                        'phone_number': user.phone_number,
-                        'role': user.role,
-                        'is_email_verified': user.is_email_verified,
-                        'auth_provider': user.auth_provider,
-                        'profile_photo_url': user.profile_photo_url,
-                        'is_onboarding_required': not user.onboarding_complete,
-                        'requires_email_verification': True,
-                        'created_at': user.created_at.isoformat(),
-                    },
+                    'user': MeSerializer(user).data,
                     'tokens': {
                         'access': login_result['access_token'],
                         'refresh': login_result['refresh_token'],
@@ -568,6 +545,104 @@ class AuthViewSet(viewsets.ViewSet):
                     'onboarding_complete': True
                 }
             },
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=ProfileUpdateSerializer,
+        responses=MeResponseSerializer,
+        description="Update user profile (name, phone, address).",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['patch'], permission_classes=[IsAuthenticated])
+    def profile(self, request):
+        """Update current user's profile information."""
+        serializer = ProfileUpdateSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Profile update failed',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user = serializer.save()
+        return Response(
+            {
+                'success': True,
+                'message': 'Profile updated successfully',
+                'data': MeSerializer(user).data
+            },
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=ChangePasswordSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Change user password (requires current password).",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def change_password(self, request):
+        """Change password for users that already have one."""
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to change password',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user = request.user
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        
+        return Response(
+            {'success': True, 'message': 'Password changed successfully.'},
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=SetPasswordSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Set password for OAuth users who don't have one yet.",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def set_password(self, request):
+        """Set password for OAuth users."""
+        user = request.user
+        
+        if user.has_usable_password():
+            return Response(
+                {'success': False, 'message': 'Password already set. Please use the change password endpoint.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        serializer = SetPasswordSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to set password',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        
+        return Response(
+            {'success': True, 'message': 'Password set successfully. You can now login with email and password.'},
             status=status.HTTP_200_OK
         )
     

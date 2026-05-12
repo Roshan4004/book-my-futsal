@@ -768,6 +768,96 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /futsal/explore/{id}/detail/:
+    get:
+      operationId: futsal_explore_detail_retrieve
+      description: 'Full detail page data for a single futsal: info, gallery, schedule,
+        user''s last booking.'
+      summary: Futsal detail
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /futsal/explore/homepage/:
+    get:
+      operationId: futsal_explore_homepage_retrieve
+      description: Returns hottest courts (top 4 by avg_rating) and featured courts
+        (3 newest) for the customer homepage.
+      summary: Homepage data
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomepageResponse'
+          description: ''
+  /futsal/explore/search/:
+    get:
+      operationId: futsal_explore_search_retrieve
+      description: |-
+        Search active futsals with filters, sorting, and pagination.
+
+        **Sort:** rating (default), price_asc, price_desc, reviews, popular, newest
+        **Filters:** available (today/tomorrow/YYYY-MM-DD), no_advance, price_min, price_max, has_reviews
+        **Pagination:** page (1-indexed), 10 results per page
+      summary: Search & filter futsals
+      parameters:
+      - in: query
+        name: available
+        schema:
+          type: string
+      - in: query
+        name: has_reviews
+        schema:
+          type: boolean
+      - in: query
+        name: no_advance
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: price_max
+        schema:
+          type: number
+      - in: query
+        name: price_min
+        schema:
+          type: number
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: sort
+        schema:
+          type: string
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+          description: ''
   /futsal/me/{id}/delete_image/:
     delete:
       operationId: futsal_me_delete_image_destroy
@@ -797,6 +887,112 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GenericErrorResponse'
+          description: ''
+  /futsal/me/dashboard/activity/:
+    get:
+      operationId: futsal_me_dashboard_activity_retrieve
+      description: |-
+        Returns today's slot timeline (with booking info), recent bookings, and recent reviews.
+
+        Use `?date=YYYY-MM-DD` to navigate the slot timeline to a different day.
+        Defaults to today. If today has no slots, it will return an empty list (frontend can auto-request tomorrow).
+      summary: Dashboard Activity
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date for the slot timeline (YYYY-MM-DD). Defaults to today.
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardActivityResponse'
+          description: ''
+  /futsal/me/dashboard/slot-action/:
+    post:
+      operationId: futsal_me_dashboard_slot_action_create
+      description: |-
+        Quick action to block an open slot or unblock a blocked slot.
+        Only works on slots owned by this owner.
+
+        - open → blocked (with optional reason)
+        - blocked → open (clears reason)
+      summary: Block or Unblock a Slot
+      tags:
+      - Owner Dashboard
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+          description: ''
+  /futsal/me/dashboard/slots/:
+    get:
+      operationId: futsal_me_dashboard_slots_retrieve
+      description: Lightweight endpoint returning only slots for a given date. Used
+        by the day navigation arrows.
+      summary: Dashboard Slots (Day Nav)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date (YYYY-MM-DD). Defaults to today.
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+          description: ''
+  /futsal/me/dashboard/summary/:
+    get:
+      operationId: futsal_me_dashboard_summary_retrieve
+      description: |-
+        Returns the owner's futsal profile, aggregated stats, and weekly schedule.
+        This is the fast endpoint — call it first for instant rendering.
+
+        Stats include: today's bookings, total bookings, pending (action required),
+        average rating, total reviews, monthly revenue, total revenue,
+        today's open/total slots.
+      summary: Dashboard Summary
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
           description: ''
   /futsal/me/go-live/:
     post:
@@ -1100,6 +1296,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/OwnerApplicationNotFoundResponse'
           description: ''
+  /futsal/owner/delete-application/:
+    delete:
+      operationId: futsal_owner_delete_application_destroy
+      description: Withdraw/delete a pending owner application. Only the applicant
+        can delete, and only if the application is still 'pending'. After deletion,
+        the user can submit a new application.
+      tags:
+      - Owner Application
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationNotFoundResponse'
+          description: ''
+  /futsal/owner/edit-application/:
+    patch:
+      operationId: futsal_owner_edit_application_partial_update
+      description: Update a pending owner application. Only the applicant can edit,
+        and only if the application is still 'pending'. Supports partial updates —
+        only send the fields you want to change.
+      tags:
+      - Owner Application
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationCreateResponse'
+          description: ''
   /slots/bookings/:
     post:
       operationId: slots_bookings_create
@@ -1226,8 +1467,57 @@ paths:
   /slots/bookings/my-bookings/:
     get:
       operationId: slots_bookings_my_bookings_retrieve
-      description: Lists all bookings made by the current user.
+      description: |-
+        Lists all bookings made by the current user with full filtering, ordering and pagination.
+
+        **Filters:** status, futsal_id, date_from, date_to
+        **Sort:** -created_at (default), created_at, -booking_date, booking_date, -final_price, final_price
+        **Pagination:** page (default 1), page_size (default 20, max 50)
       summary: List my bookings
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: Booking date from (YYYY-MM-DD)
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Booking date to (YYYY-MM-DD)
+      - in: query
+        name: futsal_id
+        schema:
+          type: string
+          format: uuid
+        description: Filter by futsal
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: Sort field
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: Page number
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Items per page (max 50)
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: Filter by status
+      - in: query
+        name: upcoming
+        schema:
+          type: boolean
+        description: If true, only show future bookings
       tags:
       - Bookings (Customer)
       security:
@@ -1384,8 +1674,49 @@ paths:
   /slots/bookings/owner/list/:
     get:
       operationId: slots_bookings_owner_list_retrieve
-      description: Lists all bookings for the owner's futsal.
+      description: |-
+        Lists bookings for the owner's futsal with powerful filtering.
+        Supports: status, date range, customer search, ordering, pagination.
       summary: List futsal bookings
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: Start date (YYYY-MM-DD)
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: End date (YYYY-MM-DD)
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: 'Order by: -created_at (default), created_at, -booking_date,
+          booking_date, -final_price, final_price'
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 'Page number (default: 1)'
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: 'Items per page (default: 20, max: 50)'
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Search by customer name
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: 'Filter by status: pending, booked, completed, cancelled, payment_requested'
       tags:
       - Bookings (Owner)
       security:
@@ -1694,20 +2025,17 @@ paths:
     get:
       operationId: slots_public_available_retrieve
       description: |-
-        List available booking slots for a specific futsal on a given date.
+        List booking slots for a specific futsal on a given date.
 
-        Returns all slots (open, pending, booked, blocked, elapsed) so the frontend can
-        show availability. Only 'open' slots are bookable.
-
-        Slots are generated for the next 7 days starting from tomorrow.
+        Returns all slots with state info. For today, past slots are marked.
+        Each slot includes my_booking_id if the current user has an active booking.
       parameters:
       - in: query
         name: date
         schema:
           type: string
           format: date
-        description: Date to list slots for (YYYY-MM-DD). Defaults to tomorrow. Slots
-          are only available from tomorrow onwards.
+        description: Date to list slots for (YYYY-MM-DD). Defaults to today.
       - in: path
         name: id
         schema:
@@ -1719,7 +2047,6 @@ paths:
       - Slots — Public
       security:
       - jwtAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -1859,11 +2186,13 @@ components:
       - pending
       - approved
       - rejected
+      - locked
       type: string
       description: |-
         * `pending` - Pending Review
         * `approved` - Approved
         * `rejected` - Rejected
+        * `locked` - Locked
     AuthProviderEnum:
       enum:
       - local
@@ -2003,6 +2332,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/PaymentRecord'
           readOnly: true
+        review:
+          type: string
+          readOnly: true
       required:
       - booking_date
       - cancellation_reason
@@ -2019,6 +2351,7 @@ components:
       - is_manual
       - payment_min_amount
       - payment_record
+      - review
       - slot_end_time
       - slot_id
       - slot_start_time
@@ -2165,6 +2498,18 @@ components:
         * `owner` - Owner
         * `customer` - Customer
         * `system` - System
+    CategoryEnum:
+      enum:
+      - info
+      - success
+      - warning
+      - danger
+      type: string
+      description: |-
+        * `info` - Info
+        * `success` - Success
+        * `warning` - Warning
+        * `danger` - Danger
     Closure:
       type: object
       description: |-
@@ -2371,6 +2716,293 @@ components:
           default: ''
           description: Optional cancellation reason
           maxLength: 255
+    DashboardActivityResponse:
+      type: object
+      description: Full response wrapper for activity endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DashboardActivityResponseData'
+      required:
+      - data
+      - message
+      - success
+    DashboardActivityResponseData:
+      type: object
+      description: Data field for activity response.
+      properties:
+        date:
+          type: string
+          format: date
+          description: The date for which slots are returned
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotWithBooking'
+        slots_total:
+          type: integer
+        slots_open:
+          type: integer
+        recent_bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentBooking'
+        recent_reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentReview'
+      required:
+      - date
+      - recent_bookings
+      - recent_reviews
+      - slots
+      - slots_open
+      - slots_total
+    DashboardFutsalCompact:
+      type: object
+      description: Compact futsal profile for the dashboard (no nested images/schedules).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name of the futsal venue
+        description:
+          type: string
+          readOnly: true
+          description: Description/bio of the futsal
+        location:
+          type: string
+          readOnly: true
+          description: Full address/location
+        contact_phone:
+          type: string
+          readOnly: true
+          description: Public contact phone
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Public contact email
+        main_image_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite file ID of the main/logo image. URL built via build_appwrite_url().
+        main_image_url:
+          type: string
+          format: uri
+          readOnly: true
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            WeeklySchedule.
+        min_booking_payment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Minimum payment amount required when booking (0 = no minimum)
+        publish_status:
+          allOf:
+          - $ref: '#/components/schemas/PublishStatusEnum'
+          readOnly: true
+          description: |-
+            draft = just created, active = publicly visible, inactive = owner deactivated
+
+            * `draft` - Draft
+            * `active` - Active
+            * `inactive` - Inactive
+        publish_status_display:
+          type: string
+          readOnly: true
+        is_onboarding_complete:
+          type: boolean
+          readOnly: true
+          description: True when owner has filled all required fields and completed
+            onboarding
+      required:
+      - contact_email
+      - contact_phone
+      - description
+      - id
+      - is_onboarding_complete
+      - location
+      - main_image_file_id
+      - main_image_url
+      - min_booking_payment
+      - name
+      - price_per_hour
+      - publish_status
+      - publish_status_display
+    DashboardStats:
+      type: object
+      description: Aggregated stats for the dashboard header.
+      properties:
+        todays_bookings:
+          type: integer
+          description: Number of bookings today (booked/pending/payment_requested)
+        total_bookings:
+          type: integer
+          description: Total confirmed bookings (booked + completed)
+        pending_bookings:
+          type: integer
+          description: Bookings needing owner action
+        avg_rating:
+          type: number
+          format: double
+          nullable: true
+          description: Average review rating (1-5), null if no reviews
+        total_reviews:
+          type: integer
+          description: Total number of reviews
+        revenue_this_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Completed revenue this month
+        revenue_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: All-time completed revenue
+        revenue_expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Expected revenue from upcoming booked bookings
+        todays_open_slots:
+          type: integer
+          description: Open slots remaining today
+        todays_total_slots:
+          type: integer
+          description: Total slots today
+      required:
+      - avg_rating
+      - pending_bookings
+      - revenue_expected
+      - revenue_this_month
+      - revenue_total
+      - todays_bookings
+      - todays_open_slots
+      - todays_total_slots
+      - total_bookings
+      - total_reviews
+    DashboardStatsRequest:
+      type: object
+      description: Aggregated stats for the dashboard header.
+      properties:
+        todays_bookings:
+          type: integer
+          description: Number of bookings today (booked/pending/payment_requested)
+        total_bookings:
+          type: integer
+          description: Total confirmed bookings (booked + completed)
+        pending_bookings:
+          type: integer
+          description: Bookings needing owner action
+        avg_rating:
+          type: number
+          format: double
+          nullable: true
+          description: Average review rating (1-5), null if no reviews
+        total_reviews:
+          type: integer
+          description: Total number of reviews
+        revenue_this_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Completed revenue this month
+        revenue_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: All-time completed revenue
+        revenue_expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Expected revenue from upcoming booked bookings
+        todays_open_slots:
+          type: integer
+          description: Open slots remaining today
+        todays_total_slots:
+          type: integer
+          description: Total slots today
+      required:
+      - avg_rating
+      - pending_bookings
+      - revenue_expected
+      - revenue_this_month
+      - revenue_total
+      - todays_bookings
+      - todays_open_slots
+      - todays_total_slots
+      - total_bookings
+      - total_reviews
+    DashboardSummaryResponse:
+      type: object
+      description: Full response wrapper for summary endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DashboardSummaryResponseData'
+      required:
+      - data
+      - message
+      - success
+    DashboardSummaryResponseData:
+      type: object
+      description: Data field for summary response.
+      properties:
+        futsal:
+          $ref: '#/components/schemas/DashboardFutsalCompact'
+        stats:
+          $ref: '#/components/schemas/DashboardStats'
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleCompact'
+      required:
+      - futsal
+      - schedules
+      - stats
+    DashboardSummaryResponseDataRequest:
+      type: object
+      description: Data field for summary response.
+      properties:
+        stats:
+          $ref: '#/components/schemas/DashboardStatsRequest'
+      required:
+      - stats
+    DashboardSummaryResponseRequest:
+      type: object
+      description: Full response wrapper for summary endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          minLength: 1
+        data:
+          $ref: '#/components/schemas/DashboardSummaryResponseDataRequest'
+      required:
+      - data
+      - message
+      - success
     DayOfWeekEnum:
       enum:
       - 0
@@ -2670,6 +3302,59 @@ components:
           maxLength: 255
       required:
       - token
+    FutsalCard:
+      type: object
+      description: Compact futsal card for homepage listing and search results.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name of the futsal venue
+        location:
+          type: string
+          readOnly: true
+          description: Full address/location
+        description:
+          type: string
+          readOnly: true
+          description: Description/bio of the futsal
+        main_image_url:
+          type: string
+          format: uri
+          readOnly: true
+          description: Full Appwrite view URL for the main image
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            WeeklySchedule.
+        avg_rating:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Cached average rating from reviews. Lazy-updated on review
+            create/update.
+        total_reviews:
+          type: integer
+          readOnly: true
+          description: Cached total review count. Lazy-updated on review create/update.
+      required:
+      - avg_rating
+      - description
+      - id
+      - location
+      - main_image_url
+      - name
+      - price_per_hour
+      - total_reviews
     FutsalImage:
       type: object
       description: Read serializer for futsal gallery images. Includes computed image_url
@@ -2992,6 +3677,20 @@ components:
       required:
       - message
       - success
+    HomepageResponse:
+      type: object
+      description: Response schema for the homepage endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/_Data'
+      required:
+      - data
+      - message
+      - success
     LoginData:
       type: object
       properties:
@@ -3211,6 +3910,17 @@ components:
           allOf:
           - $ref: '#/components/schemas/NotificationTypeEnum'
           readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+          description: |-
+            Visual category for frontend styling (color/icon). Independent of notification_type.
+
+            * `info` - Info
+            * `success` - Success
+            * `warning` - Warning
+            * `danger` - Danger
         title:
           type: string
           readOnly: true
@@ -3231,6 +3941,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - category
       - created_at
       - id
       - is_read
@@ -3281,6 +3992,12 @@ components:
       - booking_completed
       - booking_expired
       - new_review
+      - application_submitted
+      - application_approved
+      - application_rejected
+      - application_locked
+      - application_note_added
+      - general
       type: string
       description: |-
         * `booking_created` - New Booking
@@ -3292,6 +4009,12 @@ components:
         * `booking_completed` - Booking Completed
         * `booking_expired` - Booking Expired
         * `new_review` - New Review
+        * `application_submitted` - Application Submitted
+        * `application_approved` - Application Approved
+        * `application_rejected` - Application Rejected
+        * `application_locked` - Application Locked
+        * `application_note_added` - Application Note Added
+        * `general` - General
     NullEnum:
       enum:
       - null
@@ -3578,9 +4301,36 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        address:
+          type: string
+          readOnly: true
+          description: Address of the proposed futsal venue
+        futsal_name:
+          type: string
+          readOnly: true
+          description: Proposed name for the futsal venue
+        phone_number:
+          type: string
+          readOnly: true
+          description: Contact phone for the application
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Contact email for the application. Used for approval notification
+            and as futsal contact email.
+        message:
+          type: string
+          readOnly: true
+          description: Optional message or additional info from applicant
       required:
+      - address
       - admin_notes
+      - contact_email
       - created_at
+      - futsal_name
+      - message
+      - phone_number
       - reviewed_at
       - status
       - status_display
@@ -3787,6 +4537,35 @@ components:
           type: string
           writeOnly: true
           description: Password for local auth (only valid for OAuth users with email)
+    PatchedOwnerApplicationCreateRequest:
+      type: object
+      description: Input serializer for submitting an owner application.
+      properties:
+        futsal_name:
+          type: string
+          minLength: 1
+          description: Name of the futsal venue you want to register
+          maxLength: 100
+        phone_number:
+          type: string
+          minLength: 1
+          description: Contact phone number for verification
+          maxLength: 15
+        address:
+          type: string
+          minLength: 1
+          description: Full address of the futsal venue
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          minLength: 1
+          description: Contact email for your futsal. Used for notifications and as
+            public contact.
+        message:
+          type: string
+          default: ''
+          description: 'Optional: any additional information or message for the admin'
     PatchedPaymentRequestRequest:
       type: object
       description: Input serializer for owner requesting payment.
@@ -3868,18 +4647,15 @@ components:
           description: Amount the customer paid
         transaction_reference:
           type: string
-          minLength: 1
           default: ''
           description: eSewa/bank transaction reference or ID
           maxLength: 255
         billing_note:
           type: string
-          minLength: 1
           default: ''
           description: Optional note from the customer
         screenshot_file_id:
           type: string
-          minLength: 1
           default: ''
           description: Appwrite file ID of payment screenshot
           maxLength: 100
@@ -3895,6 +4671,105 @@ components:
         * `draft` - Draft
         * `active` - Active
         * `inactive` - Inactive
+    RecentBooking:
+      type: object
+      description: Compact booking for dashboard list.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+          default: Walk-in
+        booking_date:
+          type: string
+          format: date
+          readOnly: true
+          description: Denormalized from slot.date
+        slot_start_time:
+          type: string
+          format: time
+          readOnly: true
+        slot_end_time:
+          type: string
+          format: time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BookingStatusEnum'
+          readOnly: true
+          description: |-
+            Current booking status
+
+            * `pending` - Pending
+            * `payment_requested` - Payment Requested
+            * `booked` - Booked
+            * `cancelled` - Cancelled
+            * `completed` - Completed
+        status_display:
+          type: string
+          readOnly: true
+        final_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Snapshotted from slot.price at booking time
+        is_manual:
+          type: boolean
+          readOnly: true
+          description: True if owner created this booking for a walk-in customer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - booking_date
+      - created_at
+      - customer_name
+      - final_price
+      - id
+      - is_manual
+      - slot_end_time
+      - slot_start_time
+      - status
+      - status_display
+    RecentReview:
+      type: object
+      description: Compact review for dashboard list.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+          description: 1-5 star rating
+        review_text:
+          type: string
+          readOnly: true
+          description: Optional review text
+        is_pinned:
+          type: boolean
+          readOnly: true
+          description: Owner can pin helpful reviews
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - customer_name
+      - id
+      - is_pinned
+      - rating
+      - review_text
     RefreshData:
       type: object
       description: Response data for refresh endpoint.
@@ -3973,7 +4848,7 @@ components:
           maxLength: 100
         phone_number:
           type: string
-          description: Phone number (optional)
+          description: Phone number
           maxLength: 15
         address:
           type: string
@@ -4022,6 +4897,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        customer_id:
+          type: string
+          readOnly: true
         customer_name:
           type: string
           readOnly: true
@@ -4054,6 +4932,7 @@ components:
           readOnly: true
       required:
       - created_at
+      - customer_id
       - customer_name
       - customer_photo
       - futsal_id
@@ -4080,7 +4959,6 @@ components:
           description: 1-5 star rating
         review_text:
           type: string
-          minLength: 1
           default: ''
           description: Optional review text
       required:
@@ -4193,6 +5071,66 @@ components:
       description: |-
         * `user` - Customer (Player)
         * `owner` - Futsal Owner
+    ScheduleCompact:
+      type: object
+      description: Compact weekly schedule for dashboard sidebar.
+      properties:
+        day_of_week:
+          allOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          readOnly: true
+          description: |-
+            0=Sunday, 1=Monday, ..., 6=Saturday
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+        day_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          description: Whether the futsal is open on this day
+        opening_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Opening time for this day
+        closing_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Closing time for this day
+        price_per_hour:
+          type: string
+          readOnly: true
+          description: Schedule override price, or futsal base price if no override
+      required:
+      - closing_time
+      - day_name
+      - day_of_week
+      - is_active
+      - opening_time
+      - price_per_hour
+    SearchResponse:
+      type: object
+      description: Response schema for the search endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/_Data'
+      required:
+      - data
+      - message
+      - success
     SessionDetail:
       type: object
       description: Serializer for viewing a single session with full details.
@@ -4459,6 +5397,7 @@ components:
             * `open` - Open
             * `pending` - Pending
             * `booked` - Booked
+            * `completed` - Completed
             * `blocked` - Blocked
             * `elapsed` - Elapsed
         state_display:
@@ -4518,6 +5457,7 @@ components:
             * `open` - Open
             * `pending` - Pending
             * `booked` - Booked
+            * `completed` - Completed
             * `blocked` - Blocked
             * `elapsed` - Elapsed
       required:
@@ -4578,6 +5518,7 @@ components:
       - open
       - pending
       - booked
+      - completed
       - blocked
       - elapsed
       type: string
@@ -4585,8 +5526,76 @@ components:
         * `open` - Open
         * `pending` - Pending
         * `booked` - Booked
+        * `completed` - Completed
         * `blocked` - Blocked
         * `elapsed` - Elapsed
+    SlotWithBooking:
+      type: object
+      description: Slot with inline booking info for the timeline view.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        date:
+          type: string
+          format: date
+          readOnly: true
+          description: The specific date this slot is for
+        start_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot start time (always on the hour)
+        end_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot end time (start_time + 1 hour)
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Price for this slot. Snapshotted from schedule at generation
+            time.
+        state:
+          allOf:
+          - $ref: '#/components/schemas/SlotStateEnum'
+          readOnly: true
+          description: |-
+            open=bookable, pending=booking in progress, booked=confirmed, blocked=owner blocked, elapsed=time passed
+
+            * `open` - Open
+            * `pending` - Pending
+            * `booked` - Booked
+            * `completed` - Completed
+            * `blocked` - Blocked
+            * `elapsed` - Elapsed
+        blocked_reason:
+          type: string
+          readOnly: true
+          description: Reason this slot is blocked (from Closure.reason)
+        booking_customer:
+          type: string
+          description: Get customer name from the active booking on this slot, if
+            any.
+          readOnly: true
+        booking_status:
+          type: string
+          description: Get booking status from the active booking on this slot, if
+            any.
+          readOnly: true
+      required:
+      - blocked_reason
+      - booking_customer
+      - booking_status
+      - date
+      - end_time
+      - id
+      - price
+      - start_time
+      - state
     TimeScopeEnum:
       enum:
       - full_day
@@ -4601,12 +5610,17 @@ components:
           type: string
         expires_in:
           type: integer
+          description: Access token lifetime in seconds
+        refresh_expires_in:
+          type: integer
+          description: Refresh token lifetime in seconds
         token_type:
           type: string
       required:
       - access
       - expires_in
       - refresh
+      - refresh_expires_in
       - token_type
     ValidateEmail:
       type: object
@@ -4790,6 +5804,20 @@ components:
             $ref: '#/components/schemas/WeeklySchedule'
       required:
       - schedules
+    _Data:
+      type: object
+      properties:
+        hottest:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalCard'
+        featured:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalCard'
+      required:
+      - featured
+      - hottest
   securitySchemes:
     jwtAuth:
       type: http

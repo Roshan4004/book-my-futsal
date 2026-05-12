@@ -18,13 +18,15 @@ class MeSerializer(serializers.ModelSerializer):
     """Serializer for current user profile data."""
     is_onboarding_required = serializers.SerializerMethodField(help_text="True if user needs to complete profile setup")
     requires_email_verification = serializers.SerializerMethodField(help_text="True if user is from local auth and email is not verified")
+    has_usable_password = serializers.SerializerMethodField(help_text="True if user has set a password")
+    
     
     class Meta:
         model = User
         fields = [
-            'id', 'email', 'username', 'full_name', 'phone_number', 'role', 
+            'id', 'email', 'username', 'full_name', 'phone_number', 'address', 'role', 
             'profile_photo_url', 'is_email_verified', 'auth_provider',
-            'is_onboarding_required', 'requires_email_verification', 'created_at'
+            'is_onboarding_required', 'requires_email_verification', 'has_usable_password', 'created_at'
         ]
         read_only_fields = fields
     
@@ -36,6 +38,10 @@ class MeSerializer(serializers.ModelSerializer):
     def get_requires_email_verification(self, obj) -> bool:
         """Check if user needs email verification (local auth + not verified)."""
         return obj.auth_provider == 'local' and not obj.is_email_verified
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_has_usable_password(self, obj) -> bool:
+        return bool(obj.has_usable_password())
 
 class LoginSerializer(serializers.Serializer):
     """
@@ -822,3 +828,73 @@ class OnboardingResponseSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField()
     data = OnboardingDataSerializer()
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    """
+    Serializer for updating user profile.
+    """
+    full_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    phone_number = serializers.CharField(max_length=15, required=False, allow_blank=True)
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    
+    def create(self, validated_data):
+        request = self.context.get('request')
+        user = request.user
+        
+        full_name = validated_data.get('full_name')
+        phone_number = validated_data.get('phone_number')
+        address = validated_data.get('address')
+        
+        update_fields = []
+        if full_name is not None:
+            user.full_name = full_name
+            update_fields.append('full_name')
+        
+        if phone_number is not None:
+            user.phone_number = phone_number
+            update_fields.append('phone_number')
+            
+        if address is not None:
+            user.address = address
+            update_fields.append('address')
+            
+        if update_fields:
+            user.save(update_fields=update_fields)
+            
+        return user
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Serializer for changing password (requires old password)."""
+    old_password = serializers.CharField(required=True)
+    new_password = serializers.CharField(required=True)
+    
+    def validate_old_password(self, value):
+        user = self.context['request'].user
+        if not user.check_password(value):
+            raise serializers.ValidationError("Current password is not correct.")
+        return value
+        
+    def validate_new_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+        try:
+            validate_password(value)
+        except ValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        return value
+
+
+class SetPasswordSerializer(serializers.Serializer):
+    """Serializer for setting password for the first time (OAuth users)."""
+    new_password = serializers.CharField(required=True)
+    
+    def validate_new_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+        try:
+            validate_password(value)
+        except ValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        return value
