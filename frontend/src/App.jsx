@@ -18,6 +18,7 @@ import FutsalDetail from './pages/components/FutsalDetail';
 import AboutUs from './pages/components/AboutUs';
 import Footer from './pages/components/Footer';
 import Contact from './pages/components/Contact';
+import Profile from './pages/Profile/Profile';
 
 // Protected pages
 import OwnerDashboard from './pages/Owner/Dashboard';
@@ -117,6 +118,16 @@ function App() {
             element={
               <ProtectedRoute>
                 <Onboarding />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* ── Profile (any authenticated user) ──────────── */}
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute allowedRoles={['user', 'owner']}>
+                <Profile />
               </ProtectedRoute>
             }
           />
