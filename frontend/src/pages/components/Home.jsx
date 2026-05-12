@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "./Layout";
 import api from "../../services/api";
+import { getUserLocation, requestGPS } from "../../services/location";
 
 /* ── Gradient palettes for cards ─────────────────────────────── */
 const GRADIENTS = [
@@ -75,11 +76,26 @@ const Home = () => {
   const [activeChip, setActiveChip] = useState("All");
   const [hottest, setHottest] = useState([]);
   const [featured, setFeatured] = useState([]);
+  const [nearYou, setNearYou] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [nearLoading, setNearLoading] = useState(true);
+  const [locationSource, setLocationSource] = useState(null);
 
   const locationChips = ["All", "Lamachaur", "Bagar", "New road", "Ranipauwa"];
 
+  /* ── Fetch near_you data with given coords ──────────────── */
+  const fetchNearYou = async (lat, lng) => {
+    try {
+      const { data: res } = await api.get(`/futsal/explore/homepage/?lat=${lat}&lng=${lng}`);
+      if (res.success && res.data.near_you) {
+        setNearYou(res.data.near_you);
+      }
+    } catch (e) { console.error("Near you fetch failed:", e); }
+    finally { setNearLoading(false); }
+  };
+
+  /* ── Load homepage data immediately (no location wait) ─── */
   useEffect(() => {
     (async () => {
       try {
@@ -93,6 +109,29 @@ const Home = () => {
       finally { setLoading(false); }
     })();
   }, []);
+
+  /* ── Then fetch location + near_you in background ──────── */
+  useEffect(() => {
+    (async () => {
+      const loc = await getUserLocation();
+      if (loc) {
+        setLocationSource(loc.source);
+        fetchNearYou(loc.lat, loc.lng);
+      } else {
+        setNearLoading(false);
+      }
+    })();
+  }, []);
+
+  /* ── Handle "Allow precise location" button click ──────── */
+  const handleAllowGPS = async () => {
+    const gps = await requestGPS();
+    if (gps) {
+      setLocationSource('gps');
+      setNearLoading(true);
+      fetchNearYou(gps.lat, gps.lng);
+    }
+  };
 
   /* ── Search → navigate to /courts?q=... ────────────────── */
   const doSearch = useCallback((q) => {
@@ -217,10 +256,87 @@ const Home = () => {
           </div>
         </section>
 
-        {/* ═══ WAVE → HOTTEST ═════════════════════════════════ */}
+        {/* ═══ WAVE from Hero ══════════════════════════════════ */}
         <div className="w-full overflow-hidden bg-gradient-to-br from-green-500 via-green-600 to-green-700 -mb-px">
           <svg viewBox="0 0 1440 80" className="w-full block" preserveAspectRatio="none"><path d="M0,0 C360,80 1080,80 1440,0 L1440,80 L0,80 Z" fill="#D9FCE5" /></svg>
         </div>
+
+        {/* ═══ NEAR YOU (first section — loads async) ═══════════ */}
+        {(nearYou.length > 0 || nearLoading) && (
+          <section className="w-full bg-gradient-to-b from-[#D9FCE5] via-[#E4F7EC] to-[#E9F5EE] px-8 pt-16 pb-4">
+            <div className="mx-auto w-full max-w-screen-xl">
+              <div className="mb-8 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <PinIcon className="w-5 h-5 stroke-green-600" />
+                  <h2 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-green-600 to-green-800 bg-clip-text text-transparent">Near you</h2>
+                </div>
+                {locationSource !== 'gps' && !nearLoading && window.isSecureContext && (
+                  <button onClick={handleAllowGPS}
+                    className="flex items-center gap-1.5 rounded-full bg-white border border-green-200 px-4 py-2 text-xs font-semibold text-green-700 shadow-sm hover:shadow-md hover:border-green-400 transition-all">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" /><circle cx="12" cy="9" r="2.5" /></svg>
+                    Allow precise location
+                  </button>
+                )}
+              </div>
+              {locationSource === 'ip' && nearYou.length > 0 && window.isSecureContext && (
+                <p className="text-xs text-gray-500 mb-6 flex items-center gap-1.5">
+                  <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 text-amber-500 flex-shrink-0"><path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" /></svg>
+                  Based on approximate location. Click "Allow precise location" for better accuracy.
+                </p>
+              )}
+              {nearLoading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {[1,2,3,4].map(i => <Skeleton key={i} className="h-[320px]" />)}
+                </div>
+              ) : nearYou.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {nearYou.map((court, i) => (
+                    <div
+                      key={court.id}
+                      onClick={() => navigate(`/court/${court.id}`)}
+                      className="group relative overflow-hidden rounded-3xl cursor-pointer transition-all duration-500 hover:-translate-y-3 hover:shadow-2xl hover:shadow-green-900/20"
+                      style={{ minHeight: "320px" }}
+                    >
+                      <div className={`absolute inset-0 bg-gradient-to-br ${GRADIENTS[i % GRADIENTS.length]} transform transition-transform duration-500 group-hover:scale-110`}>
+                        <CourtLinesV />
+                      </div>
+                      {court.main_image_url && (
+                        <img src={court.main_image_url} alt={court.name} className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500" />
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/5" />
+
+                      {/* Distance badge */}
+                      <div className="absolute left-3 top-3 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-green-700 shadow-lg z-10 flex items-center gap-1">
+                        <PinIcon className="w-3 h-3 stroke-green-600" />
+                        {court.distance_km < 1 ? `${(court.distance_km * 1000).toFixed(0)}m` : `${court.distance_km} km`}
+                      </div>
+
+                      <div className="absolute bottom-0 left-0 right-0 p-5 z-10">
+                        <p className="mb-1 text-lg font-bold leading-snug text-white">{court.name}</p>
+                        <div className="mb-3 flex items-center gap-1.5 text-xs text-white/55">
+                          <PinIcon className="stroke-white/40" />{court.location || "—"}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Stars rating={parseFloat(court.avg_rating) || 0} size={14} />
+                          <span className="text-sm font-bold text-white ml-1">{parseFloat(court.avg_rating).toFixed(1)}</span>
+                        </div>
+                        {court.price_per_hour && (
+                          <div className="mt-2">
+                            <span className="inline-block rounded-full border border-green-400/35 bg-green-500/20 px-3.5 py-1 text-xs font-bold text-green-300">
+                              {fmtPrice(court.price_per_hour)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        )}
+
+        {/* ═══ HOTTEST COURTS ═══════════════════════════════════ */}
         <section className="w-full bg-gradient-to-b from-[#D9FCE5] via-[#E4F7EC] to-[#E9F5EE] px-8 pt-16 pb-0">
           <div className="mx-auto w-full max-w-screen-xl">
             <div className="mb-8"><h2 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-green-600 to-green-800 bg-clip-text text-transparent">Hottest courts</h2></div>

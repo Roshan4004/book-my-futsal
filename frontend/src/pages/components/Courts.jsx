@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "./Layout";
 import api from "../../services/api";
+import { getUserLocation } from "../../services/location";
 
 /* ── Gradients ───────────────────────────────────────────────── */
 const GRADIENTS = [
@@ -47,6 +48,7 @@ const fmtPrice = (p) => p ? `Rs. ${parseFloat(p).toLocaleString()} / hr` : "";
 /* ── Sort options ────────────────────────────────────────────── */
 const SORT_OPTIONS = [
   { value: "rating", label: "Top Rated" },
+  { value: "nearest", label: "Nearest" },
   { value: "price_asc", label: "Price: Low → High" },
   { value: "price_desc", label: "Price: High → Low" },
   { value: "reviews", label: "Most Reviewed" },
@@ -90,6 +92,7 @@ const Courts = () => {
   const [hasNext, setHasNext] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [userLocation, setUserLocation] = useState(null);
 
   /* ── Build query params ────────────────────────────────── */
   const buildParams = useCallback((overrides = {}) => {
@@ -124,6 +127,13 @@ const Courts = () => {
       if (p.price_max) apiParams.set("price_max", p.price_max);
       apiParams.set("page", String(p.page));
 
+      // Pass location for distance calc
+      const loc = p._loc || userLocation;
+      if (loc) {
+        apiParams.set("lat", String(loc.lat));
+        apiParams.set("lng", String(loc.lng));
+      }
+
       const { data: res } = await api.get(`/futsal/explore/search/?${apiParams.toString()}`);
       if (res.success) {
         setResults(res.data.results || []);
@@ -132,7 +142,7 @@ const Courts = () => {
       }
     } catch (e) { console.error("Search failed:", e); }
     finally { setLoading(false); }
-  }, [query, sort, available, noAdvance, hasReviews, priceMin, priceMax, page]);
+  }, [query, sort, available, noAdvance, hasReviews, priceMin, priceMax, page, userLocation]);
 
   /* ── Apply filters (resets to page 1) ──────────────────── */
   const applyFilters = useCallback((overrides = {}) => {
@@ -145,8 +155,14 @@ const Courts = () => {
     doSearch(merged);
   }, [buildParams, doSearch, setSearchParams]);
 
-  /* ── Initial load ──────────────────────────────────────── */
-  useEffect(() => { doSearch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* ── Initial load — get location then search ────────────── */
+  useEffect(() => {
+    (async () => {
+      const loc = await getUserLocation();
+      if (loc) setUserLocation(loc);
+      doSearch({ _loc: loc });
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSearch = () => { setPage(1); applyFilters({ q: query, page: 1 }); };
   const handleKey = (e) => { if (e.key === "Enter") handleSearch(); };
@@ -317,6 +333,14 @@ const Courts = () => {
                     <img src={court.main_image_url} alt={court.name} className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500" />
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/5" />
+
+                  {/* Distance badge */}
+                  {court.distance_km != null && (
+                    <div className="absolute left-3 top-3 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-green-700 shadow-lg z-10 flex items-center gap-1">
+                      <PinIcon className="w-3 h-3 stroke-green-600" />
+                      {court.distance_km < 1 ? `${(court.distance_km * 1000).toFixed(0)}m` : `${court.distance_km} km`}
+                    </div>
+                  )}
 
                   <div className="absolute bottom-0 left-0 right-0 p-6 z-10">
                     <p className="mb-1 text-lg font-bold leading-snug text-white">{court.name}</p>
