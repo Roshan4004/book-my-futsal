@@ -17,6 +17,13 @@ const fmtDate = (d) => {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+// Calculate minimum allowed date for One-Time closures (7 days from today)
+const getMinClosureDate = () => {
+  const minDate = new Date();
+  minDate.setDate(minDate.getDate() + 7);
+  return minDate.toISOString().split('T')[0];
+};
+
 const OwnerClosures = () => {
   const navigate = useNavigate();
   const [closures, setClosures] = useState([]);
@@ -373,10 +380,13 @@ const OwnerClosures = () => {
                       type="date"
                       value={form.closure_date}
                       onChange={(e) => setForm({ ...form, closure_date: e.target.value })}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={getMinClosureDate()}
                       className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none font-medium text-gray-900"
                       required
                     />
+                    <p className="text-[10px] text-gray-400 mt-1.5 font-medium">
+                      Date selection is restricted to 7 days from today to avoid affecting already generated slots.
+                    </p>
                   </div>
                 )}
 
