@@ -1,10 +1,13 @@
+from datetime import datetime, timedelta
+
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes, extend_schema_view
 
-from slots_booking.models import Booking
+from slots_booking.models import Booking, SlotInstance
 from slots_booking.serializers.booking_serializers import (
     BookingDetailSerializer, BookingListSerializer, BookingCreateSerializer,
     ManualBookingCreateSerializer, PaymentRequestSerializer, PaymentSubmitSerializer,
@@ -17,6 +20,50 @@ from slots_booking.utilities.booking_helpers import (
     check_and_expire_booking
 )
 from slots_booking.models import PaymentRecord
+
+
+def _calculate_effective_delay_minutes(slot):
+    """Return the total delay affecting a slot by accumulating earlier delayed slots on the same day."""
+    if not slot:
+        return 0
+
+    prior_slots = SlotInstance.objects.filter(
+        futsal=slot.futsal,
+        date=slot.date,
+        start_time__lte=slot.start_time,
+    ).order_by('start_time')
+
+    cumulative = 0
+    for current_slot in prior_slots:
+        cumulative += int(current_slot.delay_minutes or 0)
+        if current_slot.pk == slot.pk:
+            return cumulative
+    return cumulative
+
+
+def _get_slot_cancellation_deadline(booking):
+    slot_start = datetime.combine(booking.booking_date, booking.slot.start_time)
+    if timezone.is_naive(slot_start):
+        slot_start = timezone.make_aware(slot_start, timezone.get_current_timezone())
+    return slot_start - timedelta(hours=1)
+
+
+def _can_cancel_booked_booking(booking):
+    if booking.status != 'booked':
+        return True
+    return timezone.localtime(timezone.now()) <= _get_slot_cancellation_deadline(booking)
+
+
+def _build_delay_response(booking):
+    slot = booking.slot
+    actual_delay_minutes = _calculate_effective_delay_minutes(slot)
+    if booking.created_at and slot.updated_at and booking.created_at > slot.updated_at:
+        actual_delay_minutes = 0
+    return {
+        'slot_id': str(slot.id),
+        'actual_delay_minutes': actual_delay_minutes,
+        'has_delay': actual_delay_minutes > 0,
+    }
 
 
 @extend_schema_view(
@@ -154,7 +201,65 @@ class CustomerBookingViewSet(viewsets.GenericViewSet):
                 'total_pages': (total + page_size - 1) // page_size if total else 1,
             }
         })
-        
+
+    @extend_schema(
+        summary="Get booking delay info (Customer)",
+        description="Returns cumulative delay for one or more slot IDs without touching booking rows.",
+        request=None,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=False, methods=['post'], url_path='delay-info-batch')
+    def delay_info_batch(self, request):
+        slot_ids = request.data.get('slot_ids') or []
+        if not isinstance(slot_ids, list) or not slot_ids:
+            return Response({
+                'success': False,
+                'message': 'slot_ids must be a non-empty list.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking_slots = list(
+            self.get_queryset().filter(slot_id__in=slot_ids).select_related('slot')
+        )
+        delay_map = {}
+        for booking in booking_slots:
+            delay_map[str(booking.slot_id)] = _build_delay_response(booking)['actual_delay_minutes']
+
+        return Response({
+            'success': True,
+            'message': 'Delay info fetched.',
+            'data': {
+                'delays': delay_map,
+            }
+        })
+
+    @extend_schema(
+        summary="Get booking delay info (Customer)",
+        description="Returns the cumulative delay affecting a booking's slot without changing booking data.",
+        parameters=[
+            OpenApiParameter('slot_id', OpenApiTypes.UUID, location=OpenApiParameter.QUERY, description='Slot UUID', required=True),
+        ],
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=False, methods=['get'], url_path='delay-info')
+    def delay_info(self, request):
+        slot_id = request.query_params.get('slot_id')
+        if not slot_id:
+            return Response({
+                'success': False,
+                'message': 'slot_id is required.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking = get_object_or_404(
+            self.get_queryset().select_related('slot'),
+            slot_id=slot_id,
+        )
+
+        return Response({
+            'success': True,
+            'message': 'Delay info fetched.',
+            'data': _build_delay_response(booking),
+        })
+
     @extend_schema(
         summary="Get booking details",
         description="Get full details of a specific booking including payment info.",
@@ -174,19 +279,25 @@ class CustomerBookingViewSet(viewsets.GenericViewSet):
         
     @extend_schema(
         summary="Cancel my booking",
-        description="Cancel a booking if it is in pending state.",
+        description="Cancel a booking if it is in pending, payment_requested, or booked state.",
         request=CustomerCancelSerializer,
         responses={200: BookingDetailResponseSerializer}
     )
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
-        """Cancel a pending booking."""
+        """Cancel a pending, payment_requested, or booked booking."""
         booking = self.get_object()
-        
-        if booking.status != 'pending':
+        if booking.status not in ('pending', 'payment_requested', 'booked'):
             return Response({
                 'success': False,
                 'message': f'Cannot cancel a booking that is already {booking.status}.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Only enforce 1-hour cutoff for booked bookings
+        if booking.status == 'booked' and not _can_cancel_booked_booking(booking):
+            return Response({
+                'success': False,
+                'message': 'Booking cancellations are only allowed until 1 hour before the slot starts.'
             }, status=status.HTTP_400_BAD_REQUEST)
             
         serializer = CustomerCancelSerializer(data=request.data)
@@ -390,6 +501,66 @@ class OwnerBookingViewSet(viewsets.GenericViewSet):
         })
 
     @extend_schema(
+        summary="Get booking delay info (Owner)",
+        description="Returns cumulative delay for one or more slot IDs without touching booking rows.",
+        request=None,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=False, methods=['post'], url_path='delay-info-batch')
+    def delay_info_batch(self, request):
+        self.check_futsal_ownership()
+        slot_ids = request.data.get('slot_ids') or []
+        if not isinstance(slot_ids, list) or not slot_ids:
+            return Response({
+                'success': False,
+                'message': 'slot_ids must be a non-empty list.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking_slots = list(
+            self.get_queryset().filter(slot_id__in=slot_ids).select_related('slot')
+        )
+        delay_map = {}
+        for booking in booking_slots:
+            delay_map[str(booking.slot_id)] = _build_delay_response(booking)['actual_delay_minutes']
+
+        return Response({
+            'success': True,
+            'message': 'Delay info fetched.',
+            'data': {
+                'delays': delay_map,
+            }
+        })
+
+    @extend_schema(
+        summary="Get booking delay info (Owner)",
+        description="Returns the cumulative delay affecting a booking's slot without changing booking data.",
+        parameters=[
+            OpenApiParameter('slot_id', OpenApiTypes.UUID, location=OpenApiParameter.QUERY, description='Slot UUID', required=True),
+        ],
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=False, methods=['get'], url_path='delay-info')
+    def delay_info(self, request):
+        self.check_futsal_ownership()
+        slot_id = request.query_params.get('slot_id')
+        if not slot_id:
+            return Response({
+                'success': False,
+                'message': 'slot_id is required.',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        booking = get_object_or_404(
+            self.get_queryset().select_related('slot'),
+            slot_id=slot_id,
+        )
+
+        return Response({
+            'success': True,
+            'message': 'Delay info fetched.',
+            'data': _build_delay_response(booking),
+        })
+
+    @extend_schema(
         summary="Get booking details (Owner)",
         description="Get full details of a specific booking.",
         responses={200: BookingDetailResponseSerializer}
@@ -496,6 +667,47 @@ class OwnerBookingViewSet(viewsets.GenericViewSet):
         return Response({
             'success': True,
             'message': 'Booking rejected.',
+            'data': BookingDetailSerializer(booking).data
+        })
+
+    @extend_schema(
+        summary="Cancel booked/pending booking",
+        description="Owner cancels a pending or booked booking with a required reason.",
+        request=BookingRejectSerializer,
+        responses={200: BookingDetailResponseSerializer}
+    )
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel_booking_action(self, request, pk=None):
+        self.check_futsal_ownership()
+        booking = self.get_object()
+
+        if booking.status not in ('pending', 'booked'):
+            return Response({
+                'success': False,
+                'message': f'Cannot cancel a booking that is already {booking.status}.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not _can_cancel_booked_booking(booking):
+            return Response({
+                'success': False,
+                'message': 'Booking cancellations are only allowed until 1 hour before the slot starts.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = BookingRejectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        reason = serializer.validated_data.get('reason', '').strip()
+        if not reason:
+            return Response({
+                'success': False,
+                'message': 'Cancellation reason is required.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        cancel_booking(booking, cancelled_by='owner', reason=reason)
+
+        return Response({
+            'success': True,
+            'message': 'Booking cancelled successfully.',
             'data': BookingDetailSerializer(booking).data
         })
 

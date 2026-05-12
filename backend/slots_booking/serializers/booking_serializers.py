@@ -53,6 +53,7 @@ class BookingDetailSerializer(serializers.ModelSerializer):
             'id', 'slot_id', 'futsal_id', 'status', 'status_display',
             'customer_name', 'customer_email', 'customer_phone',
             'futsal_name', 'booking_date', 'slot_start_time', 'slot_end_time',
+            'delay_minutes',
             'final_price', 'payment_min_amount', 'is_manual',
             'cancellation_reason', 'cancelled_by',
             'expires_at', 'created_at', 'updated_at',
@@ -89,9 +90,10 @@ class BookingListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = [
-            'id', 'status', 'status_display',
+            'id', 'slot_id', 'status', 'status_display',
             'customer_name', 'futsal_name', 'futsal_id',
             'booking_date', 'slot_start_time', 'slot_end_time',
+            'delay_minutes',
             'final_price', 'is_manual', 'created_at',
         ]
         read_only_fields = fields
@@ -150,8 +152,8 @@ class BookingRejectSerializer(serializers.Serializer):
 class CustomerCancelSerializer(serializers.Serializer):
     """Input serializer for customer cancelling their booking."""
     reason = serializers.CharField(
-        max_length=255, required=False, default='',
-        help_text="Optional cancellation reason",
+        max_length=255, required=True, allow_blank=False,
+        help_text="Required cancellation reason",
     )
 
 

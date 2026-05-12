@@ -154,6 +154,10 @@ class SlotInstance(models.Model):
         max_length=255, blank=True,
         help_text="Reason this slot is blocked (from Closure.reason)"
     )
+    delay_minutes = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Minutes this slot was delayed from its original generated time. 0 means not delayed."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -245,6 +249,10 @@ class Booking(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    delay_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None,
+        help_text="Total delay affecting this booking (minutes). Set when delay notification is sent."
+    )
     
     class Meta:
         db_table = 'bookings'

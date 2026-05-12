@@ -1,5 +1,4 @@
 from django.utils import timezone
-from datetime import timedelta
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -68,16 +67,12 @@ class ReviewViewSet(viewsets.GenericViewSet):
             ).first()
             
             has_completed = latest_booking is not None
-            within_window = (
-                has_completed and
-                timezone.now().date() <= latest_booking.booking_date + timedelta(days=7)
-            )
             
             eligibility = {
-                'can_review': has_completed and not existing_review and within_window,
-                'can_edit': has_completed and existing_review is not None and within_window,
+                'can_review': has_completed and not existing_review,
+                'can_edit': has_completed and existing_review is not None,
                 'has_reviewed': existing_review is not None,
-                'window_expired': has_completed and not within_window,
+                'window_expired': False,
                 'existing_review_id': str(existing_review.id) if existing_review else None,
                 'latest_booking_date': latest_booking.booking_date.isoformat() if latest_booking else None,
             }
@@ -95,7 +90,7 @@ class ReviewViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         summary="Create or update a review",
-        description="Create a new review or update an existing one if the user has a recent completed booking.",
+        description="Create a new review or update an existing one if the user has a completed booking.",
         request=ReviewCreateUpdateSerializer,
         responses={200: ReviewDetailResponseSerializer}
     )
@@ -126,15 +121,7 @@ class ReviewViewSet(viewsets.GenericViewSet):
         # Try to find existing review
         try:
             review = Review.objects.get(futsal_id=futsal_id, customer=request.user)
-            
-            # Check 7-day rule for updates
-            if timezone.now().date() > latest_booking.booking_date + timedelta(days=7):
-                raise CustomDetailedError(
-                    message='You can only update your review within 7 days of your last completed booking.',
-                    error_reason='review_update_window_expired',
-                    status_code=status.HTTP_403_FORBIDDEN
-                )
-                
+
             review.rating = rating
             review.review_text = review_text
             review.booking = latest_booking  # Update to latest booking

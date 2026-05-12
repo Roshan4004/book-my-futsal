@@ -99,12 +99,14 @@ class SlotWithBookingSerializer(serializers.ModelSerializer):
     """Slot with inline booking info for the timeline view."""
     booking_customer = serializers.SerializerMethodField()
     booking_status = serializers.SerializerMethodField()
+    booking_id = serializers.SerializerMethodField()
 
     class Meta:
         model = SlotInstance
         fields = [
             'id', 'date', 'start_time', 'end_time',
-            'price', 'state', 'blocked_reason',
+            'price', 'state', 'blocked_reason', 'delay_minutes',
+            'booking_id',
             'booking_customer', 'booking_status',
         ]
         read_only_fields = fields
@@ -125,6 +127,13 @@ class SlotWithBookingSerializer(serializers.ModelSerializer):
         booking = getattr(obj, '_active_booking', None)
         if booking:
             return booking.status
+        return None
+
+    @extend_schema_field(OpenApiTypes.STR)
+    def get_booking_id(self, obj) -> str:
+        booking = getattr(obj, '_active_booking', None)
+        if booking:
+            return str(booking.id)
         return None
 
 

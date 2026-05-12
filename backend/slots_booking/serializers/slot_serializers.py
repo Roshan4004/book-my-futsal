@@ -15,7 +15,7 @@ class SlotInstanceSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'date', 'start_time', 'end_time',
             'price', 'state', 'state_display',
-            'blocked_reason', 'futsal_name',
+            'blocked_reason', 'delay_minutes', 'futsal_name',
         ]
         read_only_fields = fields
 

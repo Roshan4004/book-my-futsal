@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Booking Cancelled</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f7fb; margin: 0; padding: 0; color: #1f2937; }
+    .container { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 18px; overflow: hidden; }
+    .header { background: linear-gradient(135deg, #b91c1c, #ef4444); color: #fff; padding: 28px 24px; }
+    .header h1 { margin: 0; font-size: 24px; }
+    .body { padding: 24px; }
+    .panel { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px; margin: 14px 0; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; margin-bottom: 6px; font-weight: bold; }
+    .value { font-size: 15px; font-weight: bold; color: #111827; }
+    .note { background: #fff7ed; border: 1px solid #fdba74; border-radius: 12px; padding: 14px 16px; margin: 18px 0; color: #9a3412; }
+    .footer { padding: 0 24px 24px 24px; color: #6b7280; font-size: 12px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <h1>Booking cancelled</h1>
+        <p>{{ booking.futsal.name }}</p>
+      </div>
+      <div class="body">
+        <p>Hello {{ booking.customer.full_name|default:"there" }}, your booking has been cancelled.</p>
+
+        <div class="panel">
+          <div class="label">Booking Date</div>
+          <div class="value">{{ booking.booking_date }}</div>
+        </div>
+        <div class="panel">
+          <div class="label">Time</div>
+          <div class="value">{{ booking.slot.start_time }} - {{ booking.slot.end_time }}</div>
+        </div>
+        <div class="panel">
+          <div class="label">Cancelled By</div>
+          <div class="value">{{ cancelled_by|title }}</div>
+        </div>
+        {% if reason %}
+        <div class="panel">
+          <div class="label">Reason</div>
+          <div class="value">{{ reason }}</div>
+        </div>
+        {% endif %}
+
+        <div class="note">
+          <strong>Important:</strong> {{ refund_note }}
+        </div>
+      </div>
+      <div class="footer">
+        <p>This is an automated notification from the futsal booking system.</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
