@@ -384,7 +384,7 @@ const Dashboard = () => {
           <div className="rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
               <h3 className="text-sm font-bold text-gray-800">Venue Details</h3>
-              <button onClick={() => navigate('/futsal/onboarding')} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11} /> Edit</button>
+              <button onClick={() => navigate('/owner/venue')} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11} /> Edit</button>
             </div>
             <div className="p-5 flex-1">
               {futsal?.main_image_url && (
@@ -415,7 +415,7 @@ const Dashboard = () => {
         <div className="rounded-2xl bg-white border border-gray-100 shadow-sm mb-6">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
             <h3 className="text-sm font-bold text-gray-800">Weekly Schedule</h3>
-            <button onClick={() => navigate('/futsal/onboarding')} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11} /> Edit Schedule</button>
+            <button onClick={() => navigate('/owner/venue', { state: { openSchedule: true } })} className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition"><FiEdit2 size={11} /> Edit Schedule</button>
           </div>
           <div className="p-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">

@@ -46,7 +46,12 @@ const FutsalOnboarding = () => {
         ]);
 
         if (profileRes.data?.success) {
-          setProfile(profileRes.data.data.futsal);
+          const fetchedProfile = profileRes.data.data.futsal;
+          if (fetchedProfile.is_onboarding_complete) {
+            navigate('/owner/dashboard', { replace: true });
+            return;
+          }
+          setProfile(fetchedProfile);
         }
         if (checklistRes.data?.success) {
           setChecklist(checklistRes.data.data);
@@ -59,7 +64,7 @@ const FutsalOnboarding = () => {
       }
     };
     fetchData();
-  }, []);
+  }, [navigate]);
 
   // ── Save step data via PATCH ─────────────────────────────
   const saveStepData = async (data) => {
