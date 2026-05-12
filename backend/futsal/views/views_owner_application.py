@@ -112,7 +112,7 @@ class OwnerApplicationViewSet(viewsets.ViewSet):
         notify_admin_team(
             notification_type='application_submitted',
             category='info',
-            title=f'📋 New owner application: {application.futsal_name}',
+            title=f'New owner application: {application.futsal_name}',
             message=f'{user.full_name} ({user.email}) submitted an application for "{application.futsal_name}". Review it in the admin panel.',
         )
         

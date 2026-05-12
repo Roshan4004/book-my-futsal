@@ -121,7 +121,13 @@ const Bookings = () => {
     setDetailLoading(true);
     try {
       const res = await api.get(`/slots/bookings/owner/${id}/`);
-      if (res.data?.success) setDetail(res.data.data);
+      if (res.data?.success) {
+        setDetail(res.data.data);
+        // Auto-fill payment amount if pending and futsal has min payment
+        if (res.data.data.status === 'pending' && res.data.data.futsal_min_booking_payment > 0) {
+          setPaymentAmount(String(res.data.data.futsal_min_booking_payment));
+        }
+      }
     } catch { setDetail(null); }
     setDetailLoading(false);
   }, []);
@@ -321,14 +327,16 @@ const Bookings = () => {
                         {actionLoading === 'accept' ? <FiLoader size={14} className="animate-spin" /> : <FiCheck size={14} />}
                         Accept Booking
                       </button>
-                      <button
-                        onClick={() => setShowPaymentForm(!showPaymentForm)}
-                        disabled={!!actionLoading}
-                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
-                      >
-                        <FiCreditCard size={14} />
-                        Request Payment
-                      </button>
+                      {detail.futsal_min_booking_payment > 0 && (
+                        <button
+                          onClick={() => setShowPaymentForm(!showPaymentForm)}
+                          disabled={!!actionLoading}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
+                        >
+                          <FiCreditCard size={14} />
+                          Request Payment
+                        </button>
+                      )}
                       <button
                         onClick={() => setShowRejectForm(!showRejectForm)}
                         disabled={!!actionLoading}
@@ -343,13 +351,20 @@ const Bookings = () => {
                     {showPaymentForm && (
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 pt-2 border-t border-gray-50">
                         <div className="flex-1">
-                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Min Payment Amount (Rs.)</label>
+                          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Min Payment Amount (Rs.) *</label>
+                          <div className="text-[9px] text-gray-400 mb-1">Max allowed: Rs. {fmtMoney(detail.futsal_min_booking_payment)}</div>
                           <input
                             type="number"
                             value={paymentAmount}
-                            onChange={e => setPaymentAmount(e.target.value)}
+                            onChange={e => {
+                              const val = e.target.value;
+                              const num = Number(val) || 0;
+                              const max = Number(detail.futsal_min_booking_payment) || 0;
+                              if (num <= max) setPaymentAmount(val);
+                            }}
                             placeholder="e.g. 500"
                             min="1"
+                            max={detail.futsal_min_booking_payment}
                             className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
                           />
                         </div>

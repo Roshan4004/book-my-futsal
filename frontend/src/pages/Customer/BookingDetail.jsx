@@ -5,7 +5,7 @@
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FiChevronLeft, FiInbox, FiCalendar, FiClock, FiDollarSign, FiMapPin, FiCheck, FiAlertCircle, FiLoader, FiUpload, FiX } from 'react-icons/fi';
+import { FiChevronLeft, FiInbox, FiCalendar, FiClock, FiDollarSign, FiMapPin, FiCheck, FiAlertCircle, FiLoader, FiUpload, FiX, FiDownload } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import api from '../../services/api';
 import { useSSE } from '../../hooks/useSSE';
@@ -210,7 +210,26 @@ const BookingDetail = () => {
 
                 {/* Payment form */}
                 {!expired && (
-                  <div className="px-5 py-4 space-y-3">
+                  <div className="px-5 py-4 space-y-4">
+                    {/* QR Code Display */}
+                    {detail.futsal_qr_code_url && (
+                      <div className="flex flex-col items-center gap-2 pb-4 border-b border-orange-200">
+                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Scan to Pay</p>
+                        <div className="flex items-center gap-3">
+                          <img src={detail.futsal_qr_code_url} alt="Payment QR Code" className="h-40 w-40 rounded-xl border-2 border-orange-300 bg-white p-2 object-contain" />
+                          <a
+                            href={detail.futsal_qr_code_url}
+                            download={`payment-qr-${detail.id}.png`}
+                            className="flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 transition text-xs font-semibold text-orange-600"
+                          >
+                            <FiDownload size={16} />
+                            Download
+                          </a>
+                        </div>
+                        <p className="text-[10px] text-gray-400 text-center max-w-xs">Use eSewa, Khalti, or bank transfer to pay, then upload proof below</p>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1 block">Amount (Rs.) *</label>

@@ -142,13 +142,13 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
             user=user,
             notification_type='application_approved',
             category='success',
-            title='🎉 Your application was approved!',
+            title='Your application was approved',
             message=f'Welcome aboard! Your futsal "{application.futsal_name}" has been created. Head to your owner dashboard to complete setup.',
         )
         
         messages.success(
             request,
-            f'✅ Application approved! {user.email} is now an owner. '
+            f'Application approved! {user.email} is now an owner. '
             f'Futsal "{futsal.name}" created in draft state. Approval email sent.'
         )
         return redirect('admin:futsal_ownerapplication_review')
@@ -191,7 +191,7 @@ class OwnerApplicationReviewAdmin(admin.ModelAdmin):
         
         messages.success(
             request,
-            f'❌ Application from {application.user.email} has been rejected. Rejection email sent.'
+            f'Application from {application.user.email} has been rejected. Rejection email sent.'
         )
         return redirect('admin:futsal_ownerapplication_review')
     
