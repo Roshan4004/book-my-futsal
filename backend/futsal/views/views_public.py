@@ -2,8 +2,8 @@
 Public-facing futsal endpoints for authenticated customers.
 
 Endpoints:
-    GET /futsal/explore/homepage/       — Hottest 4 + Featured 3
-    GET /futsal/explore/search/?q=      — Search with filters + pagination
+    GET /futsal/explore/homepage/       — Hottest 4 + Featured 3 + Near You
+    GET /futsal/explore/search/?q=      — Search with filters + pagination + sort=nearest
     GET /futsal/explore/{id}/detail/    — Full futsal detail page data
 """
 
@@ -54,15 +54,50 @@ class PublicFutsalViewSet(viewsets.ViewSet):
     )
     @action(detail=False, methods=['get'], url_path='homepage')
     def homepage(self, request):
-        """Homepage: hottest 4 + featured 3 + platform stats."""
+        """Homepage: hottest 4 + featured 3 + near you (if lat/lng) + stats."""
         from django.contrib.auth import get_user_model
         from django.db.models import Avg
         from slots_booking.models import Booking
+        from futsal.utilities.geocoding import haversine_km, geocode_futsal
 
         qs = self._active_futsals()
 
         hottest = list(qs.order_by('-avg_rating', '-total_reviews')[:4])
         featured = list(qs.order_by('-created_at')[:3])
+
+        # Near You — optional, based on lat/lng query params
+        near_you = []
+        user_lat = request.query_params.get('lat')
+        user_lng = request.query_params.get('lng')
+
+        if user_lat and user_lng:
+            try:
+                user_lat, user_lng = float(user_lat), float(user_lng)
+                geocoded = list(qs.filter(
+                    latitude__isnull=False, longitude__isnull=False,
+                ))
+
+                # Lazy-geocode any futsals missing coords
+                ungeo = list(qs.filter(
+                    latitude__isnull=True, location__isnull=False,
+                ).exclude(location=''))
+                for f in ungeo:
+                    if geocode_futsal(f):
+                        geocoded.append(f)
+
+                # Calculate distances and sort
+                with_dist = []
+                for f in geocoded:
+                    dist = haversine_km(user_lat, user_lng, f.latitude, f.longitude)
+                    with_dist.append((f, round(dist, 1)))
+
+                with_dist.sort(key=lambda x: x[1])
+                near_you = [
+                    {**FutsalCardSerializer(f).data, 'distance_km': d}
+                    for f, d in with_dist[:4]
+                ]
+            except (ValueError, TypeError):
+                pass
 
         # Platform stats
         User = get_user_model()
@@ -71,19 +106,23 @@ class PublicFutsalViewSet(viewsets.ViewSet):
         total_bookings = Booking.objects.filter(status__in=['booked', 'completed']).count()
         platform_avg = qs.exclude(avg_rating=0).aggregate(avg=Avg('avg_rating'))['avg']
 
+        data = {
+            'hottest': FutsalCardSerializer(hottest, many=True).data,
+            'featured': FutsalCardSerializer(featured, many=True).data,
+            'stats': {
+                'total_courts': total_courts,
+                'total_customers': total_customers,
+                'total_bookings': total_bookings,
+                'avg_rating': round(platform_avg, 1) if platform_avg else 0,
+            },
+        }
+        if near_you:
+            data['near_you'] = near_you
+
         return Response({
             'success': True,
             'message': 'Homepage data loaded.',
-            'data': {
-                'hottest': FutsalCardSerializer(hottest, many=True).data,
-                'featured': FutsalCardSerializer(featured, many=True).data,
-                'stats': {
-                    'total_courts': total_courts,
-                    'total_customers': total_customers,
-                    'total_bookings': total_bookings,
-                    'avg_rating': round(platform_avg, 1) if platform_avg else 0,
-                },
-            }
+            'data': data,
         })
 
     @extend_schema(
@@ -113,6 +152,7 @@ class PublicFutsalViewSet(viewsets.ViewSet):
         from django.db.models import Count, Exists, OuterRef
         from django.utils import timezone
         from slots_booking.models import SlotInstance
+        from futsal.utilities.geocoding import haversine_km, geocode_futsal
 
         params = request.query_params
         q = params.get('q', '').strip()
@@ -123,6 +163,8 @@ class PublicFutsalViewSet(viewsets.ViewSet):
         price_max = params.get('price_max', '')
         has_reviews = params.get('has_reviews', '').lower() in ('true', '1')
         page = max(int(params.get('page', 1)), 1) if params.get('page', '').isdigit() else 1
+        user_lat = params.get('lat')
+        user_lng = params.get('lng')
 
         PAGE_SIZE = 10
         qs = self._active_futsals()
@@ -187,6 +229,50 @@ class PublicFutsalViewSet(viewsets.ViewSet):
             'newest': ['-created_at'],
         }
 
+        # Handle 'nearest' sort separately (Python-side distance calc)
+        if sort == 'nearest' and user_lat and user_lng:
+            try:
+                u_lat, u_lng = float(user_lat), float(user_lng)
+                all_futsals = list(qs)
+
+                # Lazy-geocode any missing coords
+                for f in all_futsals:
+                    if not f.latitude or not f.longitude:
+                        geocode_futsal(f)
+
+                # Calculate distances
+                with_dist = []
+                for f in all_futsals:
+                    if f.latitude and f.longitude:
+                        dist = haversine_km(u_lat, u_lng, f.latitude, f.longitude)
+                    else:
+                        dist = 99999  # No coords — push to end
+                    with_dist.append((f, round(dist, 1)))
+
+                with_dist.sort(key=lambda x: x[1])
+                total = len(with_dist)
+                start = (page - 1) * PAGE_SIZE
+                page_results = with_dist[start:start + PAGE_SIZE]
+
+                results_data = [
+                    {**FutsalCardSerializer(f).data, 'distance_km': d}
+                    for f, d in page_results
+                ]
+
+                return Response({
+                    'success': True,
+                    'message': f'{total} court(s) found.',
+                    'data': {
+                        'results': results_data,
+                        'total': total,
+                        'page': page,
+                        'page_size': PAGE_SIZE,
+                        'has_next': (start + PAGE_SIZE) < total,
+                    }
+                })
+            except (ValueError, TypeError):
+                pass  # Fall through to normal sorting
+
         if sort == 'popular':
             from slots_booking.models import Booking
             qs = qs.annotate(
@@ -202,6 +288,33 @@ class PublicFutsalViewSet(viewsets.ViewSet):
         total = qs.count()
         start = (page - 1) * PAGE_SIZE
         results = list(qs[start:start + PAGE_SIZE])
+
+        # If lat/lng provided (but not sort=nearest), still include distance
+        if user_lat and user_lng:
+            try:
+                u_lat, u_lng = float(user_lat), float(user_lng)
+                results_data = []
+                for f in results:
+                    card = FutsalCardSerializer(f).data
+                    if f.latitude and f.longitude:
+                        card['distance_km'] = round(
+                            haversine_km(u_lat, u_lng, f.latitude, f.longitude), 1
+                        )
+                    results_data.append(card)
+
+                return Response({
+                    'success': True,
+                    'message': f'{total} court(s) found.',
+                    'data': {
+                        'results': results_data,
+                        'total': total,
+                        'page': page,
+                        'page_size': PAGE_SIZE,
+                        'has_next': (start + PAGE_SIZE) < total,
+                    }
+                })
+            except (ValueError, TypeError):
+                pass
 
         return Response({
             'success': True,

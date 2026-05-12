@@ -121,6 +121,14 @@ class Futsal(models.Model):
         default=0,
         help_text="Cached total review count. Lazy-updated on review create/update."
     )
+    latitude = models.FloatField(
+        null=True, blank=True,
+        help_text="Geocoded latitude from location address (via Nominatim)"
+    )
+    longitude = models.FloatField(
+        null=True, blank=True,
+        help_text="Geocoded longitude from location address (via Nominatim)"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
