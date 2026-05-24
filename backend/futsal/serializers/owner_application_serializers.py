@@ -58,7 +58,7 @@ class OwnerApplicationStatusSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = OwnerApplication
-        fields = ['status', 'status_display', 'admin_notes', 'created_at', 'reviewed_at']
+        fields = ['status', 'status_display', 'admin_notes', 'created_at', 'reviewed_at', 'address', 'futsal_name', 'phone_number', 'contact_email', 'message']
         read_only_fields = fields
 
 

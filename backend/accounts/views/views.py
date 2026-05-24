@@ -25,6 +25,9 @@ from ..serializers.core_auth_serializers import (
     OnboardingDetailSerializer,
     OnboardingUpdateSerializer,
     OnboardingResponseSerializer,
+    ProfileUpdateSerializer,
+    ChangePasswordSerializer,
+    SetPasswordSerializer,
 )
 from ..utilities.appwrite_helpers import upload_image_to_appwrite, delete_image_from_appwrite
 from ..serializers.registration_serializers import (
@@ -83,29 +86,29 @@ class AuthViewSet(viewsets.ViewSet):
         requires_email_verification = user.auth_provider == 'local' and not user.is_email_verified
         is_onboarding_required = not user.onboarding_complete
         
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300  # fallback: 5 minutes
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800  # fallback: 7 days
+        
         return Response(
             {
                 'success': True,
                 'message': 'Login successful',
                 'data': {
-                    'user': {
-                        'id': str(user.id),
-                        'email': user.email,
-                        'username': user.username,
-                        'full_name': user.full_name,
-                        'phone_number': user.phone_number,
-                        'role': user.role,
-                        'is_email_verified': user.is_email_verified,
-                        'auth_provider': user.auth_provider,
-                        'profile_photo_url': user.profile_photo_url,
-                        'is_onboarding_required': is_onboarding_required,
-                        'requires_email_verification': requires_email_verification,
-                        'created_at': user.created_at.isoformat(),
-                    },
+                    'user': MeSerializer(user).data,
                     'tokens': {
                         'access': access_token,
                         'refresh': refresh_token,
-                        'expires_in': 300,  # 5 minutes in seconds
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
                         'token_type': 'Bearer'
                     },
                     'session_id': str(session.id)
@@ -150,14 +153,31 @@ class AuthViewSet(viewsets.ViewSet):
         
         result = serializer.save()
         
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800
+        
         return Response(
             {
                 'success': True,
                 'message': 'OAuth login successful',
                 'data': {
                     'user': MeSerializer(result['user']).data,
-                    'access_token': result['access_token'],
-                    'refresh_token': result['refresh_token'],
+                    'tokens': {
+                        'access': result['access_token'],
+                        'refresh': result['refresh_token'],
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
+                        'token_type': 'Bearer'
+                    },
                     'session_id': result['session_id'],
                     'is_new_user': result['is_new_user'],
                 }
@@ -174,15 +194,18 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'], permission_classes=[AllowAny], authentication_classes=[])
     def register(self, request):
         """
-        Register new user account.
+        Register new user account with auto-login.
         
         Process:
         1. Validate registration data (email, username, password, full_name, phone_number)
         2. Create user with is_email_verified=False
         3. Generate and send verification email (async, non-blocking)
-        4. Return user data with requires_email_verification=True flag
+        4. Auto-login: create session + JWT tokens
+        5. Return user data + tokens (same structure as login)
         
-        Frontend must show email verification page when requires_email_verification=True.
+        Frontend uses the tokens for:
+        - Authenticated avatar upload
+        - Code-based email verification
         """
         
         serializer = RegisterSerializer(data=request.data, context={'request': request})
@@ -201,26 +224,37 @@ class AuthViewSet(viewsets.ViewSet):
         
         result = serializer.save()
         user = result['user']
-        requires_email_verification = result['requires_email_verification']
+        
+        # Auto-login: create session and tokens using shared helper
+        from ..utilities.auth_helper import create_session_and_tokens
+        login_result = create_session_and_tokens(user, request)
+        
+        # Dynamic token lifetimes from settings
+        from django.conf import settings
+        try:
+            access_expires_in = int(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            access_expires_in = 300
+        
+        try:
+            refresh_expires_in = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
+        except (AttributeError, KeyError, TypeError):
+            refresh_expires_in = 604800
         
         return Response(
             {
                 'success': True,
-                'message': 'Registration successful. Please verify your email to access the app.',
+                'message': 'Registration successful. Please verify your email.',
                 'data': {
-                    'user': {
-                        'id': str(user.id),
-                        'email': user.email,
-                        'username': user.username,
-                        'full_name': user.full_name,
-                        'phone_number': user.phone_number,
-                        'role': user.role,
-                        'is_email_verified': user.is_email_verified,
-                        'auth_provider': user.auth_provider,
-                        'profile_photo_url': user.profile_photo_url,
-                        'created_at': user.created_at.isoformat(),
+                    'user': MeSerializer(user).data,
+                    'tokens': {
+                        'access': login_result['access_token'],
+                        'refresh': login_result['refresh_token'],
+                        'expires_in': access_expires_in,
+                        'refresh_expires_in': refresh_expires_in,
+                        'token_type': 'Bearer'
                     },
-                    'requires_email_verification': requires_email_verification
+                    'session_id': str(login_result['session'].id)
                 }
             },
             status=status.HTTP_200_OK
@@ -456,6 +490,7 @@ class AuthViewSet(viewsets.ViewSet):
         
         serializer = OnboardingDetailSerializer({
             'full_name': user.full_name or '',
+            'username': user.username,
             'phone_number': user.phone_number or '',
             'address': user.address or '',
             'profile_photo_url': user.profile_photo_url,
@@ -510,6 +545,104 @@ class AuthViewSet(viewsets.ViewSet):
                     'onboarding_complete': True
                 }
             },
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=ProfileUpdateSerializer,
+        responses=MeResponseSerializer,
+        description="Update user profile (name, phone, address).",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['patch'], permission_classes=[IsAuthenticated])
+    def profile(self, request):
+        """Update current user's profile information."""
+        serializer = ProfileUpdateSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Profile update failed',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user = serializer.save()
+        return Response(
+            {
+                'success': True,
+                'message': 'Profile updated successfully',
+                'data': MeSerializer(user).data
+            },
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=ChangePasswordSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Change user password (requires current password).",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def change_password(self, request):
+        """Change password for users that already have one."""
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to change password',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user = request.user
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        
+        return Response(
+            {'success': True, 'message': 'Password changed successfully.'},
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=SetPasswordSerializer,
+        responses={200: {"type": "object", "properties": {"success": {"type": "boolean"}, "message": {"type": "string"}}}},
+        description="Set password for OAuth users who don't have one yet.",
+        tags=['profile'],
+    )
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
+    def set_password(self, request):
+        """Set password for OAuth users."""
+        user = request.user
+        
+        if user.has_usable_password():
+            return Response(
+                {'success': False, 'message': 'Password already set. Please use the change password endpoint.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        serializer = SetPasswordSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(
+                {
+                    'success': False,
+                    'message': 'Failed to set password',
+                    'data': {'errors': serializer.errors}
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        
+        return Response(
+            {'success': True, 'message': 'Password set successfully. You can now login with email and password.'},
             status=status.HTTP_200_OK
         )
     

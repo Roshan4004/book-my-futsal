@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Booking Updated</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fb;
+      margin: 0;
+      padding: 0;
+      color: #1f2937;
+    }
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    }
+    .header {
+      background: linear-gradient(135deg, #0f766e, #0ea5a4);
+      padding: 28px 24px;
+      color: #ffffff;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.2;
+    }
+    .header p {
+      margin: 8px 0 0 0;
+      opacity: 0.92;
+      font-size: 14px;
+    }
+    .body {
+      padding: 24px;
+    }
+    .intro {
+      font-size: 15px;
+      line-height: 1.6;
+      margin: 0 0 18px 0;
+      color: #374151;
+    }
+    .panel {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b7280;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+    .value {
+      font-size: 15px;
+      font-weight: bold;
+      color: #111827;
+    }
+    .muted {
+      color: #6b7280;
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 0;
+    }
+    .highlight {
+      background: #eef2ff;
+      border-left: 4px solid #6366f1;
+      padding: 14px 16px;
+      border-radius: 12px;
+      margin: 18px 0;
+    }
+    .highlight p {
+      margin: 4px 0;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #312e81;
+    }
+    .footer {
+      padding: 0 24px 24px 24px;
+      color: #6b7280;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .brand {
+      margin-top: 14px;
+      font-weight: bold;
+      color: #0f766e;
+    }
+    @media (max-width: 600px) {
+      .container {
+        padding: 12px;
+      }
+      .body, .footer {
+        padding-left: 18px;
+        padding-right: 18px;
+      }
+      .header {
+        padding: 24px 18px;
+      }
+      .header h1 {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <h1>Your booking time was updated</h1>
+        <p>{{ futsal_name }}</p>
+      </div>
+
+      <div class="body">
+        <p class="intro">
+          Hello {{ customer_name }}, your booking has been delayed by the owner. The updated timing is shown below.
+        </p>
+
+        <div class="panel">
+          <div class="label">Booking Date</div>
+          <div class="value">{{ booking_date }}</div>
+        </div>
+
+        <div class="panel">
+          <div class="label">Original Time</div>
+          <div class="value">{{ old_range }}</div>
+        </div>
+
+        <div class="panel">
+          <div class="label">New Time</div>
+          <div class="value">{{ new_range }}</div>
+        </div>
+
+        <div class="highlight">
+          <p><strong>Delay applied:</strong> +{{ delay_minutes }} minutes</p>
+          <p>Please plan your visit using the updated time above.</p>
+        </div>
+
+        <p class="muted">
+          If you have any questions about the change, contact the venue directly.
+        </p>
+      </div>
+
+      <div class="footer">
+        <p>This is an automated notification from the futsal booking system.</p>
+        <p class="brand">BookMyFutsal</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

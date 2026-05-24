@@ -17,6 +17,7 @@ class OwnerApplication(models.Model):
         ('pending', 'Pending Review'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
+        ('locked', 'Locked'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -111,6 +112,22 @@ class Futsal(models.Model):
     is_onboarding_complete = models.BooleanField(
         default=False,
         help_text="True when owner has filled all required fields and completed onboarding"
+    )
+    avg_rating = models.DecimalField(
+        max_digits=3, decimal_places=2, default=0,
+        help_text="Cached average rating from reviews. Lazy-updated on review create/update."
+    )
+    total_reviews = models.PositiveIntegerField(
+        default=0,
+        help_text="Cached total review count. Lazy-updated on review create/update."
+    )
+    latitude = models.FloatField(
+        null=True, blank=True,
+        help_text="Geocoded latitude from location address (via Nominatim)"
+    )
+    longitude = models.FloatField(
+        null=True, blank=True,
+        help_text="Geocoded longitude from location address (via Nominatim)"
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -33,8 +33,8 @@ def send_verification_email_async(email, username, verification_code, user_id=No
                 frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
                 
                 # Build verification link
-                verification_link = f"{frontend_url}/verify-email?token={verification_code.token}"
-                
+                verification_link = f"{frontend_url}verify-email?token={verification_code.token}"
+                print(f"verification_link: {verification_link}")
                 # Build context with only custom vars needed for this email
                 context = {
                     'username': username,
@@ -134,7 +134,7 @@ def send_onboarding_complete_email_async(user, request=None, upload_complete_eve
             frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
             
             # Build dashboard URL
-            dashboard_url = f"{frontend_url}/dashboard"
+            dashboard_url = f"{frontend_url}dashboard"
             
             # Determine login methods
             has_email = bool(user.email)
@@ -198,7 +198,7 @@ def send_email_verification_success_async(user, request=None):
             
             # Extract frontend URL from request
             frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
-            dashboard_url = f"{frontend_url}/dashboard"
+            dashboard_url = f"{frontend_url}dashboard"
             
             # Get user profile data
             full_name = user.first_name or user.username

@@ -167,17 +167,18 @@ def daily_slot_cron():
     Window: [tomorrow, tomorrow+6] — always 7 future days.
     
     Actions:
-    1. Generate slots for (tomorrow + 6) — extending the window by 1 day
+    1. Generate slots for ALL days in [tomorrow, tomorrow+6] that are missing
+       (uses ignore_conflicts so existing slots are untouched)
     2. Clean up past non-booked slots (date < today)
-    3. Send email notification to each owner about the new day's slots
+    3. Mark elapsed booked slots as completed
+    4. Send email notification for newly created slots
     
-    Booked slots are kept for history / bookings reference.
+    This handles the case where cron missed runs — it backfills all gaps.
     """
     today = date.today()
     tomorrow = today + timedelta(days=1)
-    target_date = tomorrow + timedelta(days=6)  # 7th day from tomorrow
     
-    logger.info(f"[Cron] Starting daily slot generation for {target_date}")
+    logger.info(f"[Cron] Starting daily slot generation for window {tomorrow} to {tomorrow + timedelta(days=6)}")
     
     # Get all active futsals
     active_futsals = Futsal.objects.filter(
@@ -187,16 +188,19 @@ def daily_slot_cron():
     
     total_created = 0
     for futsal in active_futsals:
-        result = generate_slots_for_futsal(futsal, target_date)
-        total_created += result['created']
-        
-        # Send daily email notification (async)
-        if result['created'] > 0:
-            _send_daily_slot_email_async(futsal, target_date, result)
+        # Generate slots for ALL 7 days in the window (idempotent — ignore_conflicts)
+        for offset in range(7):
+            target_date = tomorrow + timedelta(days=offset)
+            result = generate_slots_for_futsal(futsal, target_date)
+            total_created += result['created']
+            
+            # Send daily email only for the furthest day (newly extended window)
+            if offset == 6 and result['created'] > 0:
+                _send_daily_slot_email_async(futsal, target_date, result)
     
-    logger.info(f"[Cron] Generated {total_created} slots across {active_futsals.count()} futsals for {target_date}")
+    logger.info(f"[Cron] Generated {total_created} slots across {active_futsals.count()} futsals")
     
-    # Cleanup: delete past non-booked slots
+    # Cleanup: delete past non-booked/non-completed slots
     deleted_count, _ = SlotInstance.objects.filter(
         date__lt=today,
         state__in=['open', 'pending', 'blocked', 'elapsed'],
@@ -207,15 +211,23 @@ def daily_slot_cron():
     if deleted_count:
         logger.info(f"[Cron] Cleaned up {deleted_count} past non-booked slots")
         
-    # Mark elapsed booked slots as completed
+    # Mark elapsed booked slots as completed (both booking AND slot)
     from slots_booking.models import Booking
-    completed_count = Booking.objects.filter(
+    booked_past = Booking.objects.filter(
         status='booked',
         slot__date__lt=today,
-    ).update(status='completed')
-    
+    )
+    completed_count = booked_past.count()
     if completed_count:
-        logger.info(f"[Cron] Marked {completed_count} past bookings as completed")
+        # Mark the slots as completed
+        slot_ids = list(booked_past.values_list('slot_id', flat=True))
+        SlotInstance.objects.filter(
+            pk__in=slot_ids,
+            state='booked',
+        ).update(state='completed')
+        # Mark the bookings as completed
+        booked_past.update(status='completed')
+        logger.info(f"[Cron] Marked {completed_count} past bookings and their slots as completed")
     
     return total_created
 
@@ -336,15 +348,14 @@ def _build_day_summary_text(target_date, result):
 
 
 def _send_daily_slot_email_async(futsal, target_date, result):
-    """Send async email to owner about new day's slots being generated."""
+    """Send async email to futsal contact about new day's slots being generated."""
     import threading
     
     def _send():
         try:
-            import os
             import datetime as dt
             from django.template.loader import render_to_string
-            from accounts.utilities.appwrite_helpers import send_email_appwrite
+            from accounts.utilities.django_email_helpers import send_email_django
             
             day_summary = _build_day_summary_text(target_date, result)
             merged_ranges = _merge_slot_ranges(result['slots'])
@@ -363,12 +374,10 @@ def _send_daily_slot_email_async(futsal, target_date, result):
             html = render_to_string('slots_booking/emails/daily_slots.html', context)
             subject = f"📅 New slots open: {target_date.strftime('%A, %b %d')} — {futsal.name}"
             
-            owner_id = str(futsal.owner.id)
-            user_unique = futsal.owner.email.split("@")[0] if futsal.owner.email else owner_id[:8]
-            email_id = f"SDly-{user_unique[:17]}-{dt.datetime.now().timestamp():.0f}"
-            
-            send_email_appwrite(email_id, subject, html, owner_id)
-            logger.info(f"[SlotEmail] Daily email sent to {futsal.owner.email} for {target_date}")
+            # Send to futsal contact email via Django SMTP
+            recipient = futsal.contact_email or futsal.owner.email
+            send_email_django(subject, html, recipient)
+            logger.info(f"[SlotEmail] Daily email sent to {recipient} for {target_date}")
             
         except Exception as e:
             logger.error(f"[SlotEmail] Failed to send daily email: {e}")
@@ -379,15 +388,14 @@ def _send_daily_slot_email_async(futsal, target_date, result):
 
 def _send_initial_slot_email(futsal, all_results):
     """
-    Send summary email to owner after initial slot generation.
+    Send summary email to futsal contact after initial slot generation.
     Already running in a background thread from generate_initial_slots,
     so this is synchronous (no extra thread needed).
     """
     try:
-        import os
         import datetime as dt
         from django.template.loader import render_to_string
-        from accounts.utilities.appwrite_helpers import send_email_appwrite
+        from accounts.utilities.django_email_helpers import send_email_django
         
         # Build summary for all 7 days
         total_open = 0
@@ -434,12 +442,10 @@ def _send_initial_slot_email(futsal, all_results):
         html = render_to_string('slots_booking/emails/initial_slots.html', context)
         subject = f"🎉 Your futsal is live! — {futsal.name}"
         
-        owner_id = str(futsal.owner.id)
-        user_unique = futsal.owner.email.split("@")[0] if futsal.owner.email else owner_id[:8]
-        email_id = f"SIni-{user_unique[:17]}-{dt.datetime.now().timestamp():.0f}"
-        
-        send_email_appwrite(email_id, subject, html, owner_id)
-        logger.info(f"[SlotEmail] Initial summary email sent to {futsal.owner.email}")
+        # Send to futsal contact email via Django SMTP
+        recipient = futsal.contact_email or futsal.owner.email
+        send_email_django(subject, html, recipient)
+        logger.info(f"[SlotEmail] Initial summary email sent to {recipient}")
         
     except Exception as e:
         logger.error(f"[SlotEmail] Failed to send initial email: {e}")

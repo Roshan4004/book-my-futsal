@@ -409,13 +409,13 @@ class FutsalOnboardingViewSet(viewsets.ViewSet):
         description="Delete a futsal gallery image by its UUID. Removes from both Appwrite storage and the database.",
         tags=['Futsal Onboarding'],
     )
-    @action(detail=True, methods=['delete'], url_path='', permission_classes=[IsAuthenticated, IsOwner])
-    def delete_image(self, request, pk=None):
+    @action(detail=False, methods=['delete'], url_path=r'images/(?P<image_id>[^/.]+)', permission_classes=[IsAuthenticated, IsOwner])
+    def delete_image(self, request, image_id=None):
         """Delete a futsal image from Appwrite and DB."""
         futsal = _get_owner_futsal(request.user)
         
         try:
-            image = FutsalImage.objects.get(id=pk, futsal=futsal)
+            image = FutsalImage.objects.get(id=image_id, futsal=futsal)
         except FutsalImage.DoesNotExist:
             raise CustomDetailedError(
                 message='Image not found.',

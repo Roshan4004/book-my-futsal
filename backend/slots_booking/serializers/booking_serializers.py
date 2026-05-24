@@ -1,7 +1,8 @@
 from rest_framework import serializers
 from drf_spectacular.utils import extend_schema_serializer
 
-from slots_booking.models import Booking, PaymentRecord
+from slots_booking.models import Booking, PaymentRecord, Review
+from futsal.utilities.appwrite_futsal_helpers import build_appwrite_url
 
 
 # ─────────────────────────────────────────────────────────
@@ -24,6 +25,17 @@ class PaymentRecordSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class BookingReviewSerializer(serializers.Serializer):
+    """Compact review info shown on booking detail."""
+    id = serializers.UUIDField()
+    rating = serializers.IntegerField()
+    review_text = serializers.CharField()
+    customer_name = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()
+    reply_text = serializers.CharField(allow_null=True)
+
+
 class BookingDetailSerializer(serializers.ModelSerializer):
     """Full booking detail — used for single booking view."""
     status_display = serializers.CharField(source='get_status_display', read_only=True)
@@ -31,22 +43,50 @@ class BookingDetailSerializer(serializers.ModelSerializer):
     customer_email = serializers.EmailField(source='customer.email', read_only=True, default=None)
     customer_phone = serializers.CharField(source='customer.phone_number', read_only=True, default=None)
     futsal_name = serializers.CharField(source='futsal.name', read_only=True)
+    futsal_qr_code_url = serializers.SerializerMethodField()
+    futsal_min_booking_payment = serializers.DecimalField(source='futsal.min_booking_payment', read_only=True, max_digits=10, decimal_places=2)
     slot_start_time = serializers.TimeField(source='slot.start_time', read_only=True)
     slot_end_time = serializers.TimeField(source='slot.end_time', read_only=True)
     payment_record = PaymentRecordSerializer(read_only=True)
+    review = serializers.SerializerMethodField()
     
     class Meta:
         model = Booking
         fields = [
             'id', 'slot_id', 'futsal_id', 'status', 'status_display',
             'customer_name', 'customer_email', 'customer_phone',
-            'futsal_name', 'booking_date', 'slot_start_time', 'slot_end_time',
+            'futsal_name', 'futsal_qr_code_url', 'futsal_min_booking_payment',
+            'booking_date', 'slot_start_time', 'slot_end_time',
+            'delay_minutes',
             'final_price', 'payment_min_amount', 'is_manual',
             'cancellation_reason', 'cancelled_by',
             'expires_at', 'created_at', 'updated_at',
-            'payment_record',
+            'payment_record', 'review',
         ]
         read_only_fields = fields
+    
+    def get_futsal_qr_code_url(self, obj):
+        """Build QR code URL from futsal's qr_code_file_id."""
+        if obj.futsal and obj.futsal.qr_code_file_id:
+            return build_appwrite_url(obj.futsal.qr_code_file_id)
+        return None
+    
+    def get_review(self, obj):
+        """Return the review linked to this booking, if any."""
+        review = getattr(obj, '_prefetched_review', None)
+        if review is None:
+            review = obj.review.select_related('customer', 'reply').first()
+        if not review:
+            return None
+        return BookingReviewSerializer({
+            'id': review.id,
+            'rating': review.rating,
+            'review_text': review.review_text or '',
+            'customer_name': review.customer.full_name if review.customer else 'Unknown',
+            'created_at': review.created_at,
+            'updated_at': review.updated_at,
+            'reply_text': review.reply.reply_text if hasattr(review, 'reply') and review.reply else None,
+        }).data
 
 
 class BookingListSerializer(serializers.ModelSerializer):
@@ -60,9 +100,10 @@ class BookingListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = [
-            'id', 'status', 'status_display',
+            'id', 'slot_id', 'status', 'status_display',
             'customer_name', 'futsal_name', 'futsal_id',
             'booking_date', 'slot_start_time', 'slot_end_time',
+            'delay_minutes',
             'final_price', 'is_manual', 'created_at',
         ]
         read_only_fields = fields
@@ -97,15 +138,15 @@ class PaymentSubmitSerializer(serializers.Serializer):
         help_text="Amount the customer paid",
     )
     transaction_reference = serializers.CharField(
-        max_length=255, required=False, default='',
+        max_length=255, required=False, default='', allow_blank=True,
         help_text="eSewa/bank transaction reference or ID",
     )
     billing_note = serializers.CharField(
-        required=False, default='',
+        required=False, default='', allow_blank=True,
         help_text="Optional note from the customer",
     )
     screenshot_file_id = serializers.CharField(
-        max_length=100, required=False, default='',
+        max_length=100, required=False, default='', allow_blank=True,
         help_text="Appwrite file ID of payment screenshot",
     )
 
@@ -121,8 +162,8 @@ class BookingRejectSerializer(serializers.Serializer):
 class CustomerCancelSerializer(serializers.Serializer):
     """Input serializer for customer cancelling their booking."""
     reason = serializers.CharField(
-        max_length=255, required=False, default='',
-        help_text="Optional cancellation reason",
+        max_length=255, required=True, allow_blank=False,
+        help_text="Required cancellation reason",
     )
 
 

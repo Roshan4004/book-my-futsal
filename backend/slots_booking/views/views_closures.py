@@ -45,6 +45,7 @@ class ClosureViewSet(viewsets.ViewSet):
     """
     
     serializer_class = ClosureSerializer  # Default for drf-spectacular
+    permission_classes = [IsAuthenticated, IsOwner]
     
     @extend_schema(
         responses={200: ClosureListResponseSerializer},
@@ -141,8 +142,7 @@ class ClosureViewSet(viewsets.ViewSet):
         description="Delete a closure permanently. Only the owner can delete their own closures.",
         tags=['Closures — Owner'],
     )
-    @action(detail=True, methods=['delete'], url_path='', permission_classes=[IsAuthenticated, IsOwner])
-    def delete_closure(self, request, pk=None):
+    def destroy(self, request, pk=None):
         """Delete a closure by ID."""
         futsal = _get_owner_futsal(request.user)
         

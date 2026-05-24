@@ -1,7 +1,7 @@
 import React from 'react'
 import Layout from './Layout';
 import logo from '../../assets/logo.jpeg'
-import samit from '../../assets/samit.jpg'
+import samit from '../../assets/samit.png'
 import samyog from '../../assets/samyog.png'
 import roshan from '../../assets/roshan.png'
 import binay from '../../assets/binay.png'
@@ -132,7 +132,7 @@ const AboutUs = () => {
                 {
                   img: roshan,
                   name: "Roshan Gautam",
-                  title: "GOAT",
+                  title: "Co-Founder",
                   message:
                     "At the end of the day, we are fans first. We know the thrill of a last-minute winner and the bond that only a post-match huddle creates. That passion is poured into every line of code."
                 }

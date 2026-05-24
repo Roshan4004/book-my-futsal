@@ -13,6 +13,7 @@ import threading
 from datetime import timedelta
 
 from django.db import transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from accounts.exceptions import CustomDetailedError
@@ -179,6 +180,28 @@ def cancel_booking(booking, cancelled_by, reason=''):
     # Notify
     from slots_booking.utilities.notification_helpers import notify_booking_event
     notify_booking_event(booking, 'booking_cancelled')
+
+    def _send_cancellation_email():
+        from accounts.utilities.django_email_helpers import send_email_django_async
+
+        customer_email = booking.customer.email if booking.customer else None
+        owner_email = booking.futsal.owner.email if booking.futsal and booking.futsal.owner else None
+        recipient_email = customer_email if cancelled_by == 'owner' else owner_email
+        if not recipient_email:
+            return
+
+        html = render_to_string('slots_booking/cancellation_notification.html', {
+            'booking': booking,
+            'cancelled_by': cancelled_by,
+            'reason': reason,
+            'recipient_is_customer': cancelled_by == 'owner',
+            'recipient_is_owner': cancelled_by == 'customer',
+            'refund_note': 'No refund will be issued for the minimum payment.' if cancelled_by == 'customer' else 'If a minimum payment was collected, please handle the refund manually and keep the reference for records.',
+        })
+        subject = f'Booking cancelled: {booking.futsal.name} on {booking.booking_date}'
+        send_email_django_async(subject, html, recipient_email)
+
+    transaction.on_commit(_send_cancellation_email)
     
     logger.info(f"[Booking] Cancelled {booking.id} by {cancelled_by}: {reason}")
 

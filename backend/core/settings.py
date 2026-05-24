@@ -30,9 +30,9 @@ SECRET_KEY = getenv('SECRET_KEY')
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = getenv('DEBUG', 'true').lower() == 'true'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [h.strip() for h in getenv('ALLOWED_HOSTS', '').split(',') if h.strip()] or ['*']
 
 
 # Application definition
@@ -106,6 +106,7 @@ DATABASES = {
     'OPTIONS': {
       'sslmode': 'require',
     },
+    'CONN_MAX_AGE': 0,
     'DISABLE_SERVER_SIDE_CURSORS': True,
   }
 }
@@ -147,7 +148,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'UPDATE_LAST_LOGIN': True,
     'ALGORITHM': 'HS256',
@@ -174,9 +175,30 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-CORS_ALLOWED_ORIGINS = ["https://localhost:5173"]
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173').split(',')
+    if origin.strip()
+]
 
 CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+FRONTEND_URL = getenv('FRONTEND_URL', 'http://localhost:5173')
+
+# ── Django Email (SMTP) — used for futsal/owner emails ──────────────────────
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = getenv('EXTERNAL_EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(getenv('EXTERNAL_EMAIL_PORT', '587'))
+EMAIL_USE_TLS = getenv('EXTERNAL_EMAIL_USE_TLS', 'true').lower() == 'true'
+EMAIL_HOST_USER = getenv('EXTERNAL_EMAIL_USER', '')
+EMAIL_HOST_PASSWORD = getenv('EXTERNAL_EMAIL_PASSWORD', '')
+DEFAULT_FROM_EMAIL = getenv('EXTERNAL_EMAIL_USER', 'noreply@bookmyfutsal.com')
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
@@ -194,6 +216,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

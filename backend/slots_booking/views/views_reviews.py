@@ -1,10 +1,9 @@
 from django.utils import timezone
-from datetime import timedelta
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes, extend_schema_view
-from django.db.models import Avg
+from django.db.models import Avg, Count
 
 from slots_booking.models import Review, ReviewReply, Booking
 from futsal.models import Futsal
@@ -51,7 +50,32 @@ class ReviewViewSet(viewsets.GenericViewSet):
         # Apply sorting: pinned first, then by created_at
         queryset = queryset.order_by('-is_pinned', '-created_at')
         
-        reviews = ReviewSerializer(queryset, many=True).data
+        reviews = ReviewSerializer(queryset, many=True, context={'request': request}).data
+        
+        # Build review eligibility info for authenticated users
+        eligibility = None
+        if request.user and request.user.is_authenticated:
+            latest_booking = Booking.objects.filter(
+                futsal_id=futsal_id,
+                customer=request.user,
+                status='completed',
+            ).order_by('-booking_date', '-slot__start_time').first()
+            
+            existing_review = Review.objects.filter(
+                futsal_id=futsal_id,
+                customer=request.user,
+            ).first()
+            
+            has_completed = latest_booking is not None
+            
+            eligibility = {
+                'can_review': has_completed and not existing_review,
+                'can_edit': has_completed and existing_review is not None,
+                'has_reviewed': existing_review is not None,
+                'window_expired': False,
+                'existing_review_id': str(existing_review.id) if existing_review else None,
+                'latest_booking_date': latest_booking.booking_date.isoformat() if latest_booking else None,
+            }
         
         return Response({
             'success': True,
@@ -59,13 +83,14 @@ class ReviewViewSet(viewsets.GenericViewSet):
             'data': {
                 'reviews': reviews,
                 'total': total,
-                'average_rating': round(avg_rating, 1) if avg_rating else None
+                'average_rating': round(avg_rating, 1) if avg_rating else None,
+                'review_eligibility': eligibility,
             }
         })
 
     @extend_schema(
         summary="Create or update a review",
-        description="Create a new review or update an existing one if the user has a recent completed booking.",
+        description="Create a new review or update an existing one if the user has a completed booking.",
         request=ReviewCreateUpdateSerializer,
         responses={200: ReviewDetailResponseSerializer}
     )
@@ -96,20 +121,16 @@ class ReviewViewSet(viewsets.GenericViewSet):
         # Try to find existing review
         try:
             review = Review.objects.get(futsal_id=futsal_id, customer=request.user)
-            
-            # Check 7-day rule for updates
-            if timezone.now().date() > latest_booking.booking_date + timedelta(days=7):
-                raise CustomDetailedError(
-                    message='You can only update your review within 7 days of your last completed booking.',
-                    error_reason='review_update_window_expired',
-                    status_code=status.HTTP_403_FORBIDDEN
-                )
-                
+
             review.rating = rating
             review.review_text = review_text
             review.booking = latest_booking  # Update to latest booking
             review.save()
             message = 'Review updated successfully.'
+
+            # Notify owner about the update
+            from slots_booking.utilities.notification_helpers import notify_booking_event
+            notify_booking_event(latest_booking, 'review_updated')
             
         except Review.DoesNotExist:
             review = Review.objects.create(
@@ -125,6 +146,16 @@ class ReviewViewSet(viewsets.GenericViewSet):
             from slots_booking.utilities.notification_helpers import notify_booking_event
             notify_booking_event(latest_booking, 'new_review')
             
+        # Lazy-update futsal's cached avg_rating and total_reviews
+        futsal = Futsal.objects.get(pk=futsal_id)
+        stats = Review.objects.filter(futsal_id=futsal_id).aggregate(
+            avg=Avg('rating'),
+            cnt=Count('id'),
+        )
+        futsal.avg_rating = round(stats['avg'] or 0, 2)
+        futsal.total_reviews = stats['cnt'] or 0
+        futsal.save(update_fields=['avg_rating', 'total_reviews', 'updated_at'])
+
         return Response({
             'success': True,
             'message': message,
@@ -133,6 +164,7 @@ class ReviewViewSet(viewsets.GenericViewSet):
 
 
 @extend_schema_view(
+    list=extend_schema(tags=['Reviews (Owner)']),
     reply=extend_schema(tags=['Reviews (Owner)']),
     pin=extend_schema(tags=['Reviews (Owner)']),
 )
@@ -147,7 +179,7 @@ class OwnerReviewViewSet(viewsets.GenericViewSet):
     def get_queryset(self):
         if not hasattr(self.request.user, 'futsal'):
             return Review.objects.none()
-        return Review.objects.filter(futsal__owner=self.request.user)
+        return Review.objects.filter(futsal__owner=self.request.user).select_related('customer', 'reply', 'reply__owner')
         
     def check_futsal_ownership(self):
         if not self.request.user.is_owner() or not hasattr(self.request.user, 'futsal'):
@@ -156,6 +188,35 @@ class OwnerReviewViewSet(viewsets.GenericViewSet):
                 error_reason='futsal_required',
                 status_code=status.HTTP_403_FORBIDDEN
             )
+
+    @extend_schema(
+        summary="List all reviews for owner's futsal",
+        description="List all reviews for the owner's futsal.",
+        responses={200: ReviewListResponseSerializer}
+    )
+    def list(self, request):
+        """List all reviews for owner's futsal."""
+        self.check_futsal_ownership()
+        queryset = self.get_queryset()
+        
+        # Calculate stats
+        total = queryset.count()
+        avg_rating = queryset.aggregate(Avg('rating'))['rating__avg']
+        
+        # Sort by pinned first, then by created_at
+        queryset = queryset.order_by('-is_pinned', '-created_at')
+        
+        reviews = ReviewSerializer(queryset, many=True, context={'request': request}).data
+        
+        return Response({
+            'success': True,
+            'message': 'Reviews fetched successfully.',
+            'data': {
+                'reviews': reviews,
+                'total': total,
+                'average_rating': round(avg_rating, 1) if avg_rating else None,
+            }
+        })
 
     @extend_schema(
         summary="Reply to a review",

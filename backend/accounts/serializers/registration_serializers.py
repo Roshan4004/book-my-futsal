@@ -53,7 +53,7 @@ class RegisterSerializer(serializers.Serializer):
         max_length=15,
         required=False,
         allow_blank=True,
-        help_text="Phone number (optional)"
+        help_text="Phone number"
     )
     address = serializers.CharField(max_length=100, required=False, allow_blank=True, help_text="Full address of the user")
 

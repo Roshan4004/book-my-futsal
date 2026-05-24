@@ -27,8 +27,7 @@ class FutsalImageSerializer(serializers.ModelSerializer):
 class FutsalImageAddSerializer(serializers.Serializer):
     """
     Input serializer for adding a gallery image.
-    Frontend uploads the image to Appwrite directly, then sends the file_id here.
-    No file upload on the backend — just metadata storage.
+    Frontend uploads the image directly to this endpoint.
     """
     appwrite_file_id = serializers.CharField(
         max_length=100,

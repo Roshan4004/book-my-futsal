@@ -21,12 +21,13 @@ class ReviewSerializer(serializers.ModelSerializer):
     """Read serializer for a review with its reply."""
     customer_name = serializers.CharField(source='customer.full_name', read_only=True)
     customer_photo = serializers.CharField(source='customer.profile_photo_url', read_only=True, default=None)
+    customer_id = serializers.CharField(source='customer.id', read_only=True)
     reply = ReviewReplySerializer(read_only=True)
     
     class Meta:
         model = Review
         fields = [
-            'id', 'futsal_id', 'customer_name', 'customer_photo',
+            'id', 'futsal_id', 'customer_id', 'customer_name', 'customer_photo',
             'rating', 'review_text', 'is_pinned',
             'created_at', 'updated_at', 'reply',
         ]
@@ -48,7 +49,7 @@ class ReviewCreateUpdateSerializer(serializers.Serializer):
         help_text="1-5 star rating",
     )
     review_text = serializers.CharField(
-        required=False, default='',
+        required=False, default='', allow_blank=True,
         help_text="Optional review text",
     )
 
