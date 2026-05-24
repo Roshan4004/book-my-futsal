@@ -1,6 +1,6 @@
 # Environment
 .env
-.env.*
+
 
 # Python
 __pycache__/
@@ -21,3 +21,6 @@ build/
 Thumbs.db
 
 personal_doc/
+firebase_details.json
+staticfiles/
+*.log

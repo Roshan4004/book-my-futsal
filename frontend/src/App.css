@@ -1,0 +1,5 @@
+/* App-level resets — layout is handled by individual pages / Layout component */
+#root {
+  min-height: 100vh;
+}
+

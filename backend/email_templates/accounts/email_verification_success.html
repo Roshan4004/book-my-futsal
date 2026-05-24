@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Verified Successfully</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 0;
+        }
+        .card {
+            background-color: white;
+            margin: 0;
+        }
+        .header {
+            background-color: {{ PRIMARY_COLOR }};
+            padding: 30px 20px;
+            text-align: center;
+        }
+        .header h2 {
+            color: white;
+            margin: 0;
+            font-size: 22px;
+        }
+        .header img {
+            max-height: 40px;
+        }
+        .body {
+            padding: 30px 20px;
+        }
+        .success-icon {
+            text-align: center;
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+        .body h1 {
+            color: {{ PRIMARY_COLOR }};
+            margin: 0 0 15px 0;
+            font-size: 20px;
+            text-align: center;
+        }
+        .body p {
+            color: #333;
+            margin: 0 0 15px 0;
+            line-height: 1.5;
+            font-size: 14px;
+        }
+        .success-badge {
+            background-color: #4CAF50;
+            color: white;
+            padding: 12px 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .section-title {
+            color: {{ PRIMARY_COLOR }};
+            font-size: 15px;
+            font-weight: bold;
+            margin: 20px 0 12px 0;
+        }
+        .login-options {
+            background-color: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 4px;
+        }
+        .option-item {
+            padding: 8px 0;
+            font-size: 14px;
+            color: #333;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .option-item:last-child {
+            border-bottom: none;
+        }
+        .option-badge {
+            display: inline-block;
+            background-color: {{ SECONDARY_COLOR }};
+            color: white;
+            padding: 4px 8px;
+            margin-right: 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+        .button-container {
+            text-align: center;
+            margin: 25px 0;
+        }
+        .btn-dashboard {
+            background-color: {{ PRIMARY_COLOR }};
+            color: white !important;
+            padding: 14px 35px;
+            text-decoration: none;
+            font-weight: bold;
+            border-radius: 4px;
+            display: inline-block;
+            font-size: 15px;
+            text-transform: uppercase;
+        }
+        .btn-dashboard:hover {
+            background-color: {{ SECONDARY_COLOR }};
+        }
+        .info-box {
+            background-color: #e3f2fd;
+            border-left: 4px solid {{ PRIMARY_COLOR }};
+            padding: 12px 15px;
+            margin: 15px 0;
+            font-size: 13px;
+            color: #333;
+        }
+        .footer {
+            background-color: #f5f5f5;
+            border-top: 1px solid #e0e0e0;
+            padding: 20px;
+            text-align: center;
+        }
+        .footer-copyright {
+            font-size: 11px;
+            color: #999;
+            margin: 0 0 10px 0;
+        }
+        .footer-link {
+            font-size: 11px;
+            color: {{ PRIMARY_COLOR }};
+            text-decoration: none;
+            margin: 0 5px;
+        }
+        @media screen and (max-width: 600px) {
+            .container {
+                margin: 10px;
+            }
+            .body {
+                padding: 20px 15px;
+            }
+            .btn-dashboard {
+                padding: 12px 25px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            
+            <!-- Header -->
+            <div class="header">
+                {% if COMPANY_LOGO_URL %}
+                    <img src="{{ COMPANY_LOGO_URL }}" alt="{{ COMPANY_NAME }}">
+                {% else %}
+                    <h2>{{ COMPANY_NAME }}</h2>
+                {% endif %}
+            </div>
+            
+            <!-- Body -->
+            <div class="body">
+                <div class="success-icon">✓</div>
+                
+                <h1>Email Verified, {{ full_name }}!</h1>
+                
+                <p>
+                    Awesome! Your email has been successfully verified. You're ready to book futsal courts and manage your reservations.
+                </p>
+                
+                <!-- Success Badge -->
+                <div class="success-badge">
+                    ✓ Email Verification Complete
+                </div>
+                
+                <!-- Features Section -->
+                <div class="section-title">What You Can Do Now</div>
+                <div class="login-options">
+                    <div class="option-item">
+                        <strong>🏢 Browse & Book Courts</strong>
+                        <p style="margin: 5px 0 0 0; font-size: 13px; color: #666;">
+                            Find and book your favorite futsal courts instantly.
+                        </p>
+                    </div>
+                    <div class="option-item">
+                        <strong>📅 Manage Bookings</strong>
+                        <p style="margin: 5px 0 0 0; font-size: 13px; color: #666;">
+                            View, edit, and cancel your reservations anytime.
+                        </p>
+                    </div>
+                    <div class="option-item">
+                        <strong>⭐ Reviews & Ratings</strong>
+                        <p style="margin: 5px 0 0 0; font-size: 13px; color: #666;">
+                            Share feedback and discover top-rated courts.
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- Login Methods (Same as Onboarding) -->
+                <div class="section-title">How You Can Login</div>
+                <div class="login-methods" style="background-color: #f0f8f0; border: 1px solid {{ PRIMARY_COLOR }}; padding: 15px; margin: 15px 0; border-radius: 4px;">
+                    {% if auth_provider == 'google' %}
+                        <div style="display: inline-block; background-color: {{ PRIMARY_COLOR }}; color: white; padding: 5px 10px; margin: 3px 3px 3px 0; border-radius: 3px; font-size: 12px; font-weight: bold;">🔐 Google</div>
+                    {% endif %}
+                    {% if auth_provider == 'facebook' %}
+                        <div style="display: inline-block; background-color: {{ PRIMARY_COLOR }}; color: white; padding: 5px 10px; margin: 3px 3px 3px 0; border-radius: 3px; font-size: 12px; font-weight: bold;">👥 Facebook</div>
+                    {% endif %}
+                    {% if has_email and has_password %}
+                        <div style="display: inline-block; background-color: {{ PRIMARY_COLOR }}; color: white; padding: 5px 10px; margin: 3px 3px 3px 0; border-radius: 3px; font-size: 12px; font-weight: bold;">✉️ Email and Password 🔑</div>
+                    {% endif %}
+                    <p style="margin: 10px 0 0 0; font-size: 13px; color: #666;">
+                        Use any of the above methods to login to your account.
+                    </p>
+                </div>
+                
+                <!-- CTA Button -->
+                <div class="button-container">
+                    <a href="{{ dashboard_url }}" class="btn-dashboard">Go to Dashboard</a>
+                </div>
+                
+                <!-- Info Box -->
+                <div class="info-box">
+                    <strong>💡 Tip:</strong> You can update your profile anytime from your account settings. Need help? <a href="{{ CONTACT_URL }}" style="color: {{ PRIMARY_COLOR }}; text-decoration: none; font-weight: bold;">Contact us</a>.
+                </div>
+            </div>
+            
+            <!-- Footer -->
+            <div class="footer">
+                <div class="footer-copyright">&copy; {{ current_year }} {{ COMPANY_NAME }}. All rights reserved.</div>
+                <div>
+                    <a href="{{ CONTACT_URL }}" class="footer-link">Contact</a> | 
+                    <a href="{{ PRIVACY_URL }}" class="footer-link">Privacy</a> | 
+                    <a href="{{ TERMS_URL }}" class="footer-link">Terms</a>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</body>
+</html>

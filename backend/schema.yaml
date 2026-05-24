@@ -1,0 +1,5826 @@
+openapi: 3.0.3
+info:
+  title: BookMyFutsal API
+  version: 1.0.0
+  description: API for futsal court booking management system
+paths:
+  /accounts/auth/login/:
+    post:
+      operationId: accounts_auth_login_create
+      description: Login with email/username and password. Returns JWT access token,
+        refresh token, and session ID.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+  /accounts/auth/logout/:
+    post:
+      operationId: accounts_auth_logout_create
+      description: Logout and revoke the current session. Requires valid JWT access
+        token.
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+          description: ''
+  /accounts/auth/logout_all/:
+    post:
+      operationId: accounts_auth_logout_all_create
+      description: Logout from all devices/sessions. Optionally keep current session
+        active.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutAllRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutAllRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutAllRequestRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutAllResponse'
+          description: ''
+  /accounts/auth/me/:
+    get:
+      operationId: accounts_auth_me_retrieve
+      description: Get current authenticated user profile with onboarding status.
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+          description: ''
+  /accounts/auth/oauth_login/:
+    post:
+      operationId: accounts_auth_oauth_login_create
+      description: OAuth login with Google or Facebook. Handles token validation,
+        user lookup, account linking, and session creation.
+      tags:
+      - oauth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthLoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OAuthLoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OAuthLoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthLoginResponse'
+          description: ''
+  /accounts/auth/onboarding/:
+    get:
+      operationId: accounts_auth_onboarding_retrieve
+      description: Get onboarding form data with current user state and required field
+        flags.
+      tags:
+      - onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+          description: ''
+  /accounts/auth/onboarding_update/:
+    patch:
+      operationId: accounts_auth_onboarding_update_partial_update
+      description: Submit onboarding form. Updates user profile and marks onboarding
+        as complete. All fields optional - send only what changed.
+      tags:
+      - onboarding
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOnboardingUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOnboardingUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingResponse'
+          description: ''
+  /accounts/auth/refresh/:
+    post:
+      operationId: accounts_auth_refresh_create
+      description: Rotate and re-issue JWT access/refresh tokens using a valid refresh
+        token.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshRequestRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+          description: ''
+  /accounts/auth/register/:
+    post:
+      operationId: accounts_auth_register_create
+      description: Register a new user account with local authentication. Email verification
+        required before full access.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+          description: ''
+  /accounts/auth/resend_verification_email/:
+    post:
+      operationId: accounts_auth_resend_verification_email_create
+      description: Resend verification email to the currently logged-in user.
+      tags:
+      - email-verification
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+          description: ''
+  /accounts/auth/upload_avatar/:
+    post:
+      operationId: accounts_auth_upload_avatar_create
+      description: Upload user profile avatar. Updates locally and in Appwrite Storage.
+        Handles cleanup of old avatar.
+      tags:
+      - auth
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AvatarUploadRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AvatarUploadRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      photo_url:
+                        type: string
+          description: ''
+  /accounts/auth/verify_email_code/:
+    post:
+      operationId: accounts_auth_verify_email_code_create
+      description: Verify email using a 6-digit code (authenticated).
+      tags:
+      - email-verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationCodeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationCodeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationCodeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+          description: ''
+  /accounts/auth/verify_email_link/:
+    post:
+      operationId: accounts_auth_verify_email_link_create
+      description: Verify email using a link token (public).
+      tags:
+      - email-verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationLinkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationLinkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationLinkRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+          description: ''
+  /accounts/devices/:
+    get:
+      operationId: accounts_devices_list
+      description: Get all active devices for the current user (excluding deleted
+        devices).
+      tags:
+      - devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceListResponse'
+          description: ''
+  /accounts/devices/{id}/:
+    get:
+      operationId: accounts_devices_retrieve
+      description: Get detailed information about a specific device.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Device UUID
+        required: true
+      tags:
+      - devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetailResponse'
+          description: ''
+    patch:
+      operationId: accounts_devices_partial_update
+      description: Update device information (e.g., device name).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Device UUID
+        required: true
+      tags:
+      - devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUpdateResponse'
+          description: ''
+  /accounts/devices/{id}/sessions/:
+    get:
+      operationId: accounts_devices_sessions_retrieve
+      description: Get all sessions for a specific device.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Device UUID
+        required: true
+      tags:
+      - devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSessionsResponse'
+          description: ''
+  /accounts/devices/{id}/trust/:
+    post:
+      operationId: accounts_devices_trust_create
+      description: Trust this device by verifying password. Updates device name and
+        sets is_trusted=True.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Device UUID
+        required: true
+      tags:
+      - devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceTrustRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceTrustRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceTrustRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceTrustResponseWrapper'
+          description: ''
+  /accounts/devices/{id}/untrust/:
+    post:
+      operationId: accounts_devices_untrust_create
+      description: Untrust device by verifying password. Optionally logout all sessions
+        from this device.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Device UUID
+        required: true
+      tags:
+      - devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUntrustRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceUntrustRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceUntrustRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUntrustResponse'
+          description: ''
+  /accounts/register/validate_email/:
+    post:
+      operationId: accounts_register_validate_email_create
+      description: Validate if email is available for registration. Returns availability
+        status.
+      tags:
+      - pre-registration validation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateEmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ValidateEmailRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ValidateEmailRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateEmail'
+          description: ''
+  /accounts/register/validate_username/:
+    post:
+      operationId: accounts_register_validate_username_create
+      description: Validate if username is available for registration. Returns availability
+        status.
+      tags:
+      - pre-registration validation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateUsernameRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ValidateUsernameRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ValidateUsernameRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateEmail'
+          description: ''
+  /accounts/sessions/:
+    get:
+      operationId: accounts_sessions_list
+      description: Get all active sessions for the current authenticated user.
+      tags:
+      - sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionListResponse'
+          description: ''
+  /accounts/sessions/{id}/:
+    get:
+      operationId: accounts_sessions_retrieve
+      description: Get detailed information about a specific session.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Session UUID
+        required: true
+      tags:
+      - sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionDetailResponse'
+          description: ''
+    delete:
+      operationId: accounts_sessions_destroy
+      description: Logout/revoke a specific session. This logs out that device/session.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Session UUID
+        required: true
+      tags:
+      - sessions
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/schema/:
+    get:
+      operationId: api_schema_retrieve
+      description: |-
+        OpenApi3 schema for this API. Format can be selected via content negotiation.
+
+        - YAML: application/vnd.oai.openapi
+        - JSON: application/vnd.oai.openapi+json
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - yaml
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - af
+          - ar
+          - ar-dz
+          - ast
+          - az
+          - be
+          - bg
+          - bn
+          - br
+          - bs
+          - ca
+          - ckb
+          - cs
+          - cy
+          - da
+          - de
+          - dsb
+          - el
+          - en
+          - en-au
+          - en-gb
+          - eo
+          - es
+          - es-ar
+          - es-co
+          - es-mx
+          - es-ni
+          - es-ve
+          - et
+          - eu
+          - fa
+          - fi
+          - fr
+          - fy
+          - ga
+          - gd
+          - gl
+          - he
+          - hi
+          - hr
+          - hsb
+          - hu
+          - hy
+          - ia
+          - id
+          - ig
+          - io
+          - is
+          - it
+          - ja
+          - ka
+          - kab
+          - kk
+          - km
+          - kn
+          - ko
+          - ky
+          - lb
+          - lt
+          - lv
+          - mk
+          - ml
+          - mn
+          - mr
+          - ms
+          - my
+          - nb
+          - ne
+          - nl
+          - nn
+          - os
+          - pa
+          - pl
+          - pt
+          - pt-br
+          - ro
+          - ru
+          - sk
+          - sl
+          - sq
+          - sr
+          - sr-latn
+          - sv
+          - sw
+          - ta
+          - te
+          - tg
+          - th
+          - tk
+          - tr
+          - tt
+          - udm
+          - ug
+          - uk
+          - ur
+          - uz
+          - vi
+          - zh-hans
+          - zh-hant
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/vnd.oai.openapi:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/yaml:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.oai.openapi+json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /futsal/explore/{id}/detail/:
+    get:
+      operationId: futsal_explore_detail_retrieve
+      description: 'Full detail page data for a single futsal: info, gallery, schedule,
+        user''s last booking.'
+      summary: Futsal detail
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /futsal/explore/homepage/:
+    get:
+      operationId: futsal_explore_homepage_retrieve
+      description: Returns hottest courts (top 4 by avg_rating) and featured courts
+        (3 newest) for the customer homepage.
+      summary: Homepage data
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomepageResponse'
+          description: ''
+  /futsal/explore/search/:
+    get:
+      operationId: futsal_explore_search_retrieve
+      description: |-
+        Search active futsals with filters, sorting, and pagination.
+
+        **Sort:** rating (default), price_asc, price_desc, reviews, popular, newest
+        **Filters:** available (today/tomorrow/YYYY-MM-DD), no_advance, price_min, price_max, has_reviews
+        **Pagination:** page (1-indexed), 10 results per page
+      summary: Search & filter futsals
+      parameters:
+      - in: query
+        name: available
+        schema:
+          type: string
+      - in: query
+        name: has_reviews
+        schema:
+          type: boolean
+      - in: query
+        name: no_advance
+        schema:
+          type: boolean
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: price_max
+        schema:
+          type: number
+      - in: query
+        name: price_min
+        schema:
+          type: number
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: sort
+        schema:
+          type: string
+      tags:
+      - Futsal (Explore)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+          description: ''
+  /futsal/me/{id}/delete_image/:
+    delete:
+      operationId: futsal_me_delete_image_destroy
+      description: Delete a futsal gallery image by its UUID. Removes from both Appwrite
+        storage and the database.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: UUID of the gallery image to delete
+        required: true
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericErrorResponse'
+          description: ''
+  /futsal/me/dashboard/activity/:
+    get:
+      operationId: futsal_me_dashboard_activity_retrieve
+      description: |-
+        Returns today's slot timeline (with booking info), recent bookings, and recent reviews.
+
+        Use `?date=YYYY-MM-DD` to navigate the slot timeline to a different day.
+        Defaults to today. If today has no slots, it will return an empty list (frontend can auto-request tomorrow).
+      summary: Dashboard Activity
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date for the slot timeline (YYYY-MM-DD). Defaults to today.
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardActivityResponse'
+          description: ''
+  /futsal/me/dashboard/slot-action/:
+    post:
+      operationId: futsal_me_dashboard_slot_action_create
+      description: |-
+        Quick action to block an open slot or unblock a blocked slot.
+        Only works on slots owned by this owner.
+
+        - open → blocked (with optional reason)
+        - blocked → open (clears reason)
+      summary: Block or Unblock a Slot
+      tags:
+      - Owner Dashboard
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DashboardSummaryResponseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+          description: ''
+  /futsal/me/dashboard/slots/:
+    get:
+      operationId: futsal_me_dashboard_slots_retrieve
+      description: Lightweight endpoint returning only slots for a given date. Used
+        by the day navigation arrows.
+      summary: Dashboard Slots (Day Nav)
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date (YYYY-MM-DD). Defaults to today.
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+          description: ''
+  /futsal/me/dashboard/summary/:
+    get:
+      operationId: futsal_me_dashboard_summary_retrieve
+      description: |-
+        Returns the owner's futsal profile, aggregated stats, and weekly schedule.
+        This is the fast endpoint — call it first for instant rendering.
+
+        Stats include: today's bookings, total bookings, pending (action required),
+        average rating, total reviews, monthly revenue, total revenue,
+        today's open/total slots.
+      summary: Dashboard Summary
+      tags:
+      - Owner Dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+          description: ''
+  /futsal/me/go-live/:
+    post:
+      operationId: futsal_me_go_live_create
+      description: |-
+        Make the futsal publicly visible and generate initial booking slots.
+
+        Prerequisites:
+        - Onboarding must be complete (POST /futsal/me/onboarding-complete/ first)
+        - Futsal must NOT already be active
+
+        What happens:
+        - publish_status → 'active'
+        - Initial 7-day slot window generated asynchronously from WeeklySchedule
+        - Futsal becomes visible to customers
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingCompleteResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericErrorResponse'
+          description: ''
+  /futsal/me/images/:
+    get:
+      operationId: futsal_me_images_retrieve
+      description: List all images for the owner's futsal, ordered by display_order.
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FutsalImageListResponse'
+          description: ''
+  /futsal/me/images/add/:
+    post:
+      operationId: futsal_me_images_add_create
+      description: Add a gallery image. Frontend uploads the image to Appwrite bucket
+        directly, then sends the file_id here. Backend just stores the metadata.
+      tags:
+      - Futsal Onboarding
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FutsalImageAddRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FutsalImageAddRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FutsalImageAddRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FutsalImageAddResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericErrorResponse'
+          description: ''
+  /futsal/me/onboarding-checklist/:
+    get:
+      operationId: futsal_me_onboarding_checklist_retrieve
+      description: |-
+        Get the onboarding checklist for the owner's futsal. Returns which steps are completed and which are still required. Use this to show a progress tracker and resume from the correct step.
+
+        Steps:
+        1. Profile basics — name, description, location, contact_phone, contact_email
+        2. Pricing — price_per_hour (required), qr_code (required if min_booking_payment > 0)
+        3. Main image — main_image_file_id (required)
+        4. Schedule — all 7 days must be populated (is_active=false is fine)
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingCompleteResponse'
+          description: ''
+  /futsal/me/onboarding-complete/:
+    post:
+      operationId: futsal_me_onboarding_complete_create
+      description: |-
+        Mark futsal onboarding as complete. Uses the same validation as the checklist.
+
+        Required:
+        - Step 1: name, description, location, contact_phone, contact_email
+        - Step 2: price_per_hour; qr_code_file_id if min_booking_payment > 0
+        - Step 3: main_image_file_id
+        - Step 4: all 7 days of weekly_schedule populated
+
+        On success: publish_status → 'active', is_onboarding_complete → True.
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingCompleteResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingCompleteResponse'
+          description: ''
+  /futsal/me/profile/:
+    get:
+      operationId: futsal_me_profile_retrieve
+      description: Get the owner's futsal profile with images and weekly schedule.
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FutsalProfileResponse'
+          description: ''
+  /futsal/me/schedule/:
+    get:
+      operationId: futsal_me_schedule_retrieve
+      description: Get the weekly schedule for the owner's futsal (7 entries, one
+        per day).
+      tags:
+      - Futsal Onboarding
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyScheduleResponse'
+          description: ''
+  /futsal/me/schedule/update/:
+    put:
+      operationId: futsal_me_schedule_update_update
+      description: Bulk update weekly schedule. Send a list of schedule entries (one
+        per day, day_of_week 0-6). Existing entries for the given days are updated;
+        new entries are created.
+      tags:
+      - Futsal Onboarding
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyScheduleBulkUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WeeklyScheduleBulkUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WeeklyScheduleBulkUpdateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyScheduleResponse'
+          description: ''
+  /futsal/me/update/:
+    put:
+      operationId: futsal_me_update_update
+      description: Update the futsal profile. All fields are optional for partial
+        updates.
+      tags:
+      - Futsal Onboarding
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FutsalOnboardingUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FutsalOnboardingUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FutsalOnboardingUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FutsalProfileResponse'
+          description: ''
+    patch:
+      operationId: futsal_me_update_partial_update
+      description: Update the futsal profile. All fields are optional for partial
+        updates.
+      tags:
+      - Futsal Onboarding
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFutsalOnboardingUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFutsalOnboardingUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFutsalOnboardingUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FutsalProfileResponse'
+          description: ''
+  /futsal/owner/application-status/:
+    get:
+      operationId: futsal_owner_application_status_retrieve
+      description: Check the status of your owner application. Returns the current
+        status (pending/approved/rejected) and admin notes if any.
+      tags:
+      - Owner Application
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationStatusResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationNotFoundResponse'
+          description: ''
+  /futsal/owner/apply/:
+    post:
+      operationId: futsal_owner_apply_create
+      description: Submit an application to become a futsal owner. Only users with
+        role='user' can apply. Each user can have only one application (pending or
+        approved). On submit, a notification email is sent to the admin team.
+      tags:
+      - Owner Application
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerApplicationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OwnerApplicationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OwnerApplicationCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationCreateResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationNotFoundResponse'
+          description: ''
+  /futsal/owner/delete-application/:
+    delete:
+      operationId: futsal_owner_delete_application_destroy
+      description: Withdraw/delete a pending owner application. Only the applicant
+        can delete, and only if the application is still 'pending'. After deletion,
+        the user can submit a new application.
+      tags:
+      - Owner Application
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationNotFoundResponse'
+          description: ''
+  /futsal/owner/edit-application/:
+    patch:
+      operationId: futsal_owner_edit_application_partial_update
+      description: Update a pending owner application. Only the applicant can edit,
+        and only if the application is still 'pending'. Supports partial updates —
+        only send the fields you want to change.
+      tags:
+      - Owner Application
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerApplicationCreateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerApplicationCreateResponse'
+          description: ''
+  /slots/bookings/:
+    post:
+      operationId: slots_bookings_create
+      description: Books an open slot. Atomically checks availability and locks it.
+      summary: Create a booking
+      tags:
+      - Bookings (Customer)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BookingCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BookingCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/{id}/:
+    get:
+      operationId: slots_bookings_retrieve
+      description: Get full details of a specific booking including payment info.
+      summary: Get booking details
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Customer)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/{id}/cancel/:
+    post:
+      operationId: slots_bookings_cancel_create
+      description: Cancel a booking if it is in pending state.
+      summary: Cancel my booking
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Customer)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerCancelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CustomerCancelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CustomerCancelRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/{id}/submit-payment/:
+    post:
+      operationId: slots_bookings_submit_payment_create
+      description: Submit payment record for a booking in payment_requested state.
+      summary: Submit payment proof
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Customer)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentSubmitRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentSubmitRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentSubmitRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/my-bookings/:
+    get:
+      operationId: slots_bookings_my_bookings_retrieve
+      description: |-
+        Lists all bookings made by the current user with full filtering, ordering and pagination.
+
+        **Filters:** status, futsal_id, date_from, date_to
+        **Sort:** -created_at (default), created_at, -booking_date, booking_date, -final_price, final_price
+        **Pagination:** page (default 1), page_size (default 20, max 50)
+      summary: List my bookings
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: Booking date from (YYYY-MM-DD)
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Booking date to (YYYY-MM-DD)
+      - in: query
+        name: futsal_id
+        schema:
+          type: string
+          format: uuid
+        description: Filter by futsal
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: Sort field
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: Page number
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Items per page (max 50)
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: Filter by status
+      - in: query
+        name: upcoming
+        schema:
+          type: boolean
+        description: If true, only show future bookings
+      tags:
+      - Bookings (Customer)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+          description: ''
+  /slots/bookings/owner/{id}/:
+    get:
+      operationId: slots_bookings_owner_retrieve
+      description: Get full details of a specific booking.
+      summary: Get booking details (Owner)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Owner)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/owner/{id}/accept/:
+    patch:
+      operationId: slots_bookings_owner_accept_partial_update
+      description: Accepts a pending booking directly.
+      summary: Accept booking
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Owner)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/owner/{id}/reject/:
+    patch:
+      operationId: slots_bookings_owner_reject_partial_update
+      description: Reject a pending or payment_requested booking.
+      summary: Reject booking
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Owner)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBookingRejectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBookingRejectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBookingRejectRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/owner/{id}/request-payment/:
+    patch:
+      operationId: slots_bookings_owner_request_payment_partial_update
+      description: Sets booking to payment_requested and requires a minimum amount.
+      summary: Request payment
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Owner)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPaymentRequestRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/owner/{id}/verify-payment/:
+    patch:
+      operationId: slots_bookings_owner_verify_payment_partial_update
+      description: Verify a submitted payment and confirm the booking.
+      summary: Verify payment
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this booking.
+        required: true
+      tags:
+      - Bookings (Owner)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/bookings/owner/list/:
+    get:
+      operationId: slots_bookings_owner_list_retrieve
+      description: |-
+        Lists bookings for the owner's futsal with powerful filtering.
+        Supports: status, date range, customer search, ordering, pagination.
+      summary: List futsal bookings
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: Start date (YYYY-MM-DD)
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: End date (YYYY-MM-DD)
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: 'Order by: -created_at (default), created_at, -booking_date,
+          booking_date, -final_price, final_price'
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 'Page number (default: 1)'
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: 'Items per page (default: 20, max: 50)'
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Search by customer name
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: 'Filter by status: pending, booked, completed, cancelled, payment_requested'
+      tags:
+      - Bookings (Owner)
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingListResponse'
+          description: ''
+  /slots/bookings/owner/manual/:
+    post:
+      operationId: slots_bookings_owner_manual_create
+      description: Create a booking for a walk-in customer (goes straight to booked).
+      summary: Create manual booking
+      tags:
+      - Bookings (Owner)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualBookingCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ManualBookingCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ManualBookingCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetailResponse'
+          description: ''
+  /slots/closures/{id}/delete_closure/:
+    delete:
+      operationId: slots_closures_delete_closure_destroy
+      description: Delete a closure permanently. Only the owner can delete their own
+        closures.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: UUID of the closure to delete
+        required: true
+      tags:
+      - Closures — Owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureDeleteResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureDeleteResponse'
+          description: ''
+  /slots/closures/{id}/toggle/:
+    patch:
+      operationId: slots_closures_toggle_partial_update
+      description: Toggle a closure's is_active status. Inactive closures are ignored
+        during slot generation.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: UUID of the closure to toggle
+        required: true
+      tags:
+      - Closures — Owner
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClosureRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClosureRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClosureRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureCreateResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureDeleteResponse'
+          description: ''
+  /slots/closures/create/:
+    post:
+      operationId: slots_closures_create_create
+      description: |-
+        Create a new closure for the owner's futsal.
+
+        **Recurring closure** (repeats every week):
+        ```json
+        {"is_recurring": true, "day_of_week": 6, "start_time": "14:00", "end_time": "16:00", "reason": "Maintenance"}
+        ```
+
+        **One-time full day closure**:
+        ```json
+        {"is_recurring": false, "closure_date": "2026-05-15", "reason": "Tournament"}
+        ```
+
+        **One-time partial closure**:
+        ```json
+        {"is_recurring": false, "closure_date": "2026-05-10", "start_time": "10:00", "end_time": "12:00"}
+        ```
+      tags:
+      - Closures — Owner
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClosureCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClosureCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClosureCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureCreateResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureDeleteResponse'
+          description: ''
+  /slots/closures/list/:
+    get:
+      operationId: slots_closures_list_retrieve
+      description: |-
+        List all closures for the owner's futsal.
+        Includes both recurring (weekly) and one-time closures.
+        Inactive closures are included — filter by is_active on the frontend.
+      tags:
+      - Closures — Owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureListResponse'
+          description: ''
+  /slots/notifications/:
+    get:
+      operationId: slots_notifications_list
+      description: Get user's notifications. Supports ?unread=true to filter.
+      summary: List notifications
+      parameters:
+      - in: query
+        name: unread
+        schema:
+          type: boolean
+        description: Filter for only unread notifications
+      tags:
+      - Notifications
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationListResponse'
+          description: ''
+  /slots/notifications/{id}/read/:
+    patch:
+      operationId: slots_notifications_read_partial_update
+      description: Mark a specific notification as read.
+      summary: Mark notification as read
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this notification.
+        required: true
+      tags:
+      - Notifications
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+  /slots/notifications/read-all/:
+    patch:
+      operationId: slots_notifications_read_all_partial_update
+      description: Mark all of the user's notifications as read.
+      summary: Mark all notifications as read
+      tags:
+      - Notifications
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+          description: ''
+  /slots/notifications/register-device/:
+    post:
+      operationId: slots_notifications_register_device_create
+      description: Register an FCM token to receive push notifications on this device.
+      summary: Register device for push notifications
+      tags:
+      - Notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FCMTokenRegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FCMTokenRegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FCMTokenRegisterRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+          description: ''
+  /slots/owner/my-slots/:
+    get:
+      operationId: slots_owner_my_slots_retrieve
+      description: |-
+        List the owner's futsal slots for a specific date.
+        Shows all states including blocked and booked slots.
+        Defaults to tomorrow. Slots are generated from tomorrow onwards.
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date to list slots for (YYYY-MM-DD). Defaults to tomorrow.
+      tags:
+      - Slots — Owner
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerSlotListResponse'
+          description: ''
+  /slots/public/{id}/available/:
+    get:
+      operationId: slots_public_available_retrieve
+      description: |-
+        List booking slots for a specific futsal on a given date.
+
+        Returns all slots with state info. For today, past slots are marked.
+        Each slot includes my_booking_id if the current user has an active booking.
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Date to list slots for (YYYY-MM-DD). Defaults to today.
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: UUID of the futsal venue
+        required: true
+      tags:
+      - Slots — Public
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlotListResponse'
+          description: ''
+  /slots/reviews/create/:
+    post:
+      operationId: slots_reviews_create_create
+      description: Create a new review or update an existing one if the user has a
+        recent completed booking.
+      summary: Create or update a review
+      tags:
+      - Reviews (Customer)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCreateUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewCreateUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewCreateUpdateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDetailResponse'
+          description: ''
+  /slots/reviews/futsal/{futsal_id}/:
+    get:
+      operationId: slots_reviews_futsal_retrieve
+      description: Publicly list reviews for a specific futsal.
+      summary: List reviews for a futsal
+      parameters:
+      - in: path
+        name: futsal_id
+        schema:
+          type: string
+          format: uuid
+        description: Futsal UUID
+        required: true
+      tags:
+      - Reviews (Public)
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewListResponse'
+          description: ''
+  /slots/reviews/owner/{id}/pin/:
+    patch:
+      operationId: slots_reviews_owner_pin_partial_update
+      description: Pin a helpful review to the top of the list.
+      summary: Pin/Unpin a review
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this review.
+        required: true
+      tags:
+      - Reviews (Owner)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewPinRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewPinRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedReviewPinRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDetailResponse'
+          description: ''
+  /slots/reviews/owner/{id}/reply/:
+    post:
+      operationId: slots_reviews_owner_reply_create
+      description: Add or update an owner reply to a customer review.
+      summary: Reply to a review
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this review.
+        required: true
+      tags:
+      - Reviews (Owner)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDetailResponse'
+          description: ''
+components:
+  schemas:
+    ApplicationStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - locked
+      type: string
+      description: |-
+        * `pending` - Pending Review
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `locked` - Locked
+    AuthProviderEnum:
+      enum:
+      - local
+      - google
+      - facebook
+      type: string
+      description: |-
+        * `local` - Local
+        * `google` - Google
+        * `facebook` - Facebook
+    AvatarUploadRequest:
+      type: object
+      description: Serializer for uploading user avatar.
+      properties:
+        avatar:
+          type: string
+          format: binary
+          description: Image file (max 5MB)
+      required:
+      - avatar
+    BookingCreateRequest:
+      type: object
+      description: Input serializer for creating a booking.
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+          description: UUID of the slot to book
+      required:
+      - slot_id
+    BookingDetail:
+      type: object
+      description: Full booking detail — used for single booking view.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slot_id:
+          type: string
+          format: uuid
+          description: The slot being booked
+          readOnly: true
+        futsal_id:
+          type: string
+          format: uuid
+          description: Denormalized from slot.futsal for fast queries
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BookingStatusEnum'
+          readOnly: true
+          description: |-
+            Current booking status
+
+            * `pending` - Pending
+            * `payment_requested` - Payment Requested
+            * `booked` - Booked
+            * `cancelled` - Cancelled
+            * `completed` - Completed
+        status_display:
+          type: string
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+          default: Walk-in
+        customer_email:
+          type: string
+          format: email
+          readOnly: true
+        customer_phone:
+          type: string
+          readOnly: true
+        futsal_name:
+          type: string
+          readOnly: true
+        booking_date:
+          type: string
+          format: date
+          readOnly: true
+          description: Denormalized from slot.date
+        slot_start_time:
+          type: string
+          format: time
+          readOnly: true
+        slot_end_time:
+          type: string
+          format: time
+          readOnly: true
+        final_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Snapshotted from slot.price at booking time
+        payment_min_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Set when owner requests payment. For fast filtering.
+        is_manual:
+          type: boolean
+          readOnly: true
+          description: True if owner created this booking for a walk-in customer
+        cancellation_reason:
+          type: string
+          readOnly: true
+        cancelled_by:
+          allOf:
+          - $ref: '#/components/schemas/CancelledByEnum'
+          readOnly: true
+          description: |-
+            Who cancelled: owner, customer, or system (auto-expiry)
+
+            * `owner` - Owner
+            * `customer` - Customer
+            * `system` - System
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Set when status=payment_requested. Booking auto-cancels after
+            this time.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        payment_record:
+          allOf:
+          - $ref: '#/components/schemas/PaymentRecord'
+          readOnly: true
+        review:
+          type: string
+          readOnly: true
+      required:
+      - booking_date
+      - cancellation_reason
+      - cancelled_by
+      - created_at
+      - customer_email
+      - customer_name
+      - customer_phone
+      - expires_at
+      - final_price
+      - futsal_id
+      - futsal_name
+      - id
+      - is_manual
+      - payment_min_amount
+      - payment_record
+      - review
+      - slot_end_time
+      - slot_id
+      - slot_start_time
+      - status
+      - status_display
+      - updated_at
+    BookingDetailResponse:
+      type: object
+      description: Standardized response for single booking.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingDetail'
+      required:
+      - data
+      - message
+      - success
+    BookingList:
+      type: object
+      description: Compact booking serializer for list views.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BookingStatusEnum'
+          readOnly: true
+          description: |-
+            Current booking status
+
+            * `pending` - Pending
+            * `payment_requested` - Payment Requested
+            * `booked` - Booked
+            * `cancelled` - Cancelled
+            * `completed` - Completed
+        status_display:
+          type: string
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+          default: Walk-in
+        futsal_name:
+          type: string
+          readOnly: true
+        futsal_id:
+          type: string
+          format: uuid
+          description: Denormalized from slot.futsal for fast queries
+          readOnly: true
+        booking_date:
+          type: string
+          format: date
+          readOnly: true
+          description: Denormalized from slot.date
+        slot_start_time:
+          type: string
+          format: time
+          readOnly: true
+        slot_end_time:
+          type: string
+          format: time
+          readOnly: true
+        final_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Snapshotted from slot.price at booking time
+        is_manual:
+          type: boolean
+          readOnly: true
+          description: True if owner created this booking for a walk-in customer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - booking_date
+      - created_at
+      - customer_name
+      - final_price
+      - futsal_id
+      - futsal_name
+      - id
+      - is_manual
+      - slot_end_time
+      - slot_start_time
+      - status
+      - status_display
+    BookingListResponse:
+      type: object
+      description: Standardized response for booking list.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingListResponseData'
+      required:
+      - data
+      - message
+      - success
+    BookingListResponseData:
+      type: object
+      description: Data field for booking list response.
+      properties:
+        bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingList'
+        total:
+          type: integer
+      required:
+      - bookings
+      - total
+    BookingStatusEnum:
+      enum:
+      - pending
+      - payment_requested
+      - booked
+      - cancelled
+      - completed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `payment_requested` - Payment Requested
+        * `booked` - Booked
+        * `cancelled` - Cancelled
+        * `completed` - Completed
+    CancelledByEnum:
+      enum:
+      - owner
+      - customer
+      - system
+      type: string
+      description: |-
+        * `owner` - Owner
+        * `customer` - Customer
+        * `system` - System
+    CategoryEnum:
+      enum:
+      - info
+      - success
+      - warning
+      - danger
+      type: string
+      description: |-
+        * `info` - Info
+        * `success` - Success
+        * `warning` - Warning
+        * `danger` - Danger
+    Closure:
+      type: object
+      description: |-
+        Read/write serializer for closures.
+        Handles both recurring and one-time, full-day and intra-day closures.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        is_recurring:
+          type: boolean
+          description: True = repeats weekly on day_of_week. False = one-time on closure_date.
+        day_of_week:
+          nullable: true
+          description: |-
+            0=Sunday..6=Saturday. Required when is_recurring=True.
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+          minimum: -2147483648
+          maximum: 2147483647
+          oneOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        day_name:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Human-readable day name (only for recurring closures)
+        closure_date:
+          type: string
+          format: date
+          nullable: true
+          description: Specific date for one-time closure. Required when is_recurring=False.
+        start_time:
+          type: string
+          format: time
+          nullable: true
+          description: Start of blocked time range. Null = full day closure.
+        end_time:
+          type: string
+          format: time
+          nullable: true
+          description: End of blocked time range. Null = full day closure.
+        reason:
+          type: string
+          description: Why this closure exists
+          maxLength: 255
+        announcement_text:
+          type: string
+          description: Optional public announcement shown to customers
+        is_active:
+          type: boolean
+          description: Owner can deactivate without deleting
+        closure_type:
+          allOf:
+          - $ref: '#/components/schemas/ClosureTypeEnum'
+          description: '''recurring'' or ''one_time'''
+          readOnly: true
+        time_scope:
+          allOf:
+          - $ref: '#/components/schemas/TimeScopeEnum'
+          description: '''full_day'' or ''partial'''
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - closure_type
+      - created_at
+      - day_name
+      - id
+      - time_scope
+    ClosureCreateRequest:
+      type: object
+      description: |-
+        Write-only serializer for creating closures.
+        futsal is set automatically from the authenticated owner.
+      properties:
+        is_recurring:
+          type: boolean
+          description: True = repeats weekly on day_of_week. False = one-time on closure_date.
+        day_of_week:
+          nullable: true
+          description: |-
+            0=Sunday..6=Saturday. Required when is_recurring=True.
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+          minimum: -2147483648
+          maximum: 2147483647
+          oneOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        closure_date:
+          type: string
+          format: date
+          nullable: true
+          description: Specific date (YYYY-MM-DD). Required when is_recurring=False.
+        start_time:
+          type: string
+          format: time
+          nullable: true
+          description: Start of blocked time (HH:MM). Omit for full day.
+        end_time:
+          type: string
+          format: time
+          nullable: true
+          description: End of blocked time (HH:MM). Omit for full day.
+        reason:
+          type: string
+          description: Internal reason for the closure.
+          maxLength: 255
+        announcement_text:
+          type: string
+          description: Optional public announcement shown to customers.
+      required:
+      - is_recurring
+    ClosureCreateResponse:
+      type: object
+      description: Standardized response for closure creation.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ClosureCreateResponseData'
+      required:
+      - data
+      - message
+      - success
+    ClosureCreateResponseData:
+      type: object
+      description: Data field for closure create response.
+      properties:
+        closure:
+          $ref: '#/components/schemas/Closure'
+      required:
+      - closure
+    ClosureDeleteResponse:
+      type: object
+      description: Standardized response for closure deletion.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+      - message
+      - success
+    ClosureListResponse:
+      type: object
+      description: Standardized response for closure list.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ClosureListResponseData'
+      required:
+      - data
+      - message
+      - success
+    ClosureListResponseData:
+      type: object
+      description: Data field for closure list response.
+      properties:
+        closures:
+          type: array
+          items:
+            $ref: '#/components/schemas/Closure'
+        total:
+          type: integer
+          description: Total number of closures
+      required:
+      - closures
+      - total
+    ClosureTypeEnum:
+      enum:
+      - recurring
+      - one_time
+      type: string
+    CustomerCancelRequest:
+      type: object
+      description: Input serializer for customer cancelling their booking.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          default: ''
+          description: Optional cancellation reason
+          maxLength: 255
+    DashboardActivityResponse:
+      type: object
+      description: Full response wrapper for activity endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DashboardActivityResponseData'
+      required:
+      - data
+      - message
+      - success
+    DashboardActivityResponseData:
+      type: object
+      description: Data field for activity response.
+      properties:
+        date:
+          type: string
+          format: date
+          description: The date for which slots are returned
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotWithBooking'
+        slots_total:
+          type: integer
+        slots_open:
+          type: integer
+        recent_bookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentBooking'
+        recent_reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentReview'
+      required:
+      - date
+      - recent_bookings
+      - recent_reviews
+      - slots
+      - slots_open
+      - slots_total
+    DashboardFutsalCompact:
+      type: object
+      description: Compact futsal profile for the dashboard (no nested images/schedules).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name of the futsal venue
+        description:
+          type: string
+          readOnly: true
+          description: Description/bio of the futsal
+        location:
+          type: string
+          readOnly: true
+          description: Full address/location
+        contact_phone:
+          type: string
+          readOnly: true
+          description: Public contact phone
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Public contact email
+        main_image_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite file ID of the main/logo image. URL built via build_appwrite_url().
+        main_image_url:
+          type: string
+          format: uri
+          readOnly: true
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            WeeklySchedule.
+        min_booking_payment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Minimum payment amount required when booking (0 = no minimum)
+        publish_status:
+          allOf:
+          - $ref: '#/components/schemas/PublishStatusEnum'
+          readOnly: true
+          description: |-
+            draft = just created, active = publicly visible, inactive = owner deactivated
+
+            * `draft` - Draft
+            * `active` - Active
+            * `inactive` - Inactive
+        publish_status_display:
+          type: string
+          readOnly: true
+        is_onboarding_complete:
+          type: boolean
+          readOnly: true
+          description: True when owner has filled all required fields and completed
+            onboarding
+      required:
+      - contact_email
+      - contact_phone
+      - description
+      - id
+      - is_onboarding_complete
+      - location
+      - main_image_file_id
+      - main_image_url
+      - min_booking_payment
+      - name
+      - price_per_hour
+      - publish_status
+      - publish_status_display
+    DashboardStats:
+      type: object
+      description: Aggregated stats for the dashboard header.
+      properties:
+        todays_bookings:
+          type: integer
+          description: Number of bookings today (booked/pending/payment_requested)
+        total_bookings:
+          type: integer
+          description: Total confirmed bookings (booked + completed)
+        pending_bookings:
+          type: integer
+          description: Bookings needing owner action
+        avg_rating:
+          type: number
+          format: double
+          nullable: true
+          description: Average review rating (1-5), null if no reviews
+        total_reviews:
+          type: integer
+          description: Total number of reviews
+        revenue_this_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Completed revenue this month
+        revenue_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: All-time completed revenue
+        revenue_expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Expected revenue from upcoming booked bookings
+        todays_open_slots:
+          type: integer
+          description: Open slots remaining today
+        todays_total_slots:
+          type: integer
+          description: Total slots today
+      required:
+      - avg_rating
+      - pending_bookings
+      - revenue_expected
+      - revenue_this_month
+      - revenue_total
+      - todays_bookings
+      - todays_open_slots
+      - todays_total_slots
+      - total_bookings
+      - total_reviews
+    DashboardStatsRequest:
+      type: object
+      description: Aggregated stats for the dashboard header.
+      properties:
+        todays_bookings:
+          type: integer
+          description: Number of bookings today (booked/pending/payment_requested)
+        total_bookings:
+          type: integer
+          description: Total confirmed bookings (booked + completed)
+        pending_bookings:
+          type: integer
+          description: Bookings needing owner action
+        avg_rating:
+          type: number
+          format: double
+          nullable: true
+          description: Average review rating (1-5), null if no reviews
+        total_reviews:
+          type: integer
+          description: Total number of reviews
+        revenue_this_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Completed revenue this month
+        revenue_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: All-time completed revenue
+        revenue_expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          description: Expected revenue from upcoming booked bookings
+        todays_open_slots:
+          type: integer
+          description: Open slots remaining today
+        todays_total_slots:
+          type: integer
+          description: Total slots today
+      required:
+      - avg_rating
+      - pending_bookings
+      - revenue_expected
+      - revenue_this_month
+      - revenue_total
+      - todays_bookings
+      - todays_open_slots
+      - todays_total_slots
+      - total_bookings
+      - total_reviews
+    DashboardSummaryResponse:
+      type: object
+      description: Full response wrapper for summary endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DashboardSummaryResponseData'
+      required:
+      - data
+      - message
+      - success
+    DashboardSummaryResponseData:
+      type: object
+      description: Data field for summary response.
+      properties:
+        futsal:
+          $ref: '#/components/schemas/DashboardFutsalCompact'
+        stats:
+          $ref: '#/components/schemas/DashboardStats'
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleCompact'
+      required:
+      - futsal
+      - schedules
+      - stats
+    DashboardSummaryResponseDataRequest:
+      type: object
+      description: Data field for summary response.
+      properties:
+        stats:
+          $ref: '#/components/schemas/DashboardStatsRequest'
+      required:
+      - stats
+    DashboardSummaryResponseRequest:
+      type: object
+      description: Full response wrapper for summary endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          minLength: 1
+        data:
+          $ref: '#/components/schemas/DashboardSummaryResponseDataRequest'
+      required:
+      - data
+      - message
+      - success
+    DayOfWeekEnum:
+      enum:
+      - 0
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      type: integer
+      description: |-
+        * `0` - Sunday
+        * `1` - Monday
+        * `2` - Tuesday
+        * `3` - Wednesday
+        * `4` - Thursday
+        * `5` - Friday
+        * `6` - Saturday
+    DeviceDetailResponse:
+      type: object
+      description: Response for get device detail endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: {}
+      required:
+      - data
+      - message
+      - success
+    DeviceListResponse:
+      type: object
+      description: Response for list devices endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - data
+      - message
+      - success
+    DeviceSessionBasic:
+      type: object
+      description: Basic session info for device sessions list.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        user_email:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SessionStatusEnum'
+          readOnly: true
+        location:
+          readOnly: true
+          nullable: true
+          description: 'Location data: city, country, latitude, longitude, etc.'
+        last_activity:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - last_activity
+      - location
+      - refresh_token_expires_at
+      - status
+      - user_email
+    DeviceSessionsResponse:
+      type: object
+      description: Response for device sessions endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DeviceSessionsResponseData'
+      required:
+      - data
+      - message
+      - success
+    DeviceSessionsResponseData:
+      type: object
+      description: Response data for device sessions endpoint.
+      properties:
+        device_id:
+          type: string
+        session_count:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceSessionBasic'
+      required:
+      - device_id
+      - session_count
+      - sessions
+    DeviceTrustRequest:
+      type: object
+      description: Serializer for trusting a device with password verification.
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: User password for verification
+        device_name:
+          type: string
+          nullable: true
+          description: Name to give this device (e.g., 'iPhone 12', 'Work Laptop').
+            If not provided, existing name will be kept.
+          maxLength: 100
+      required:
+      - password
+    DeviceTrustResponse:
+      type: object
+      description: Response serializer for trust device endpoint.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        device_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Actual name of the device that user might want to put.. Not
+            related to the technical name of exact device
+        is_trusted:
+          type: boolean
+          readOnly: true
+        trusted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        device_type:
+          allOf:
+          - $ref: '#/components/schemas/DeviceTypeEnum'
+          readOnly: true
+        device_browser:
+          type: string
+          readOnly: true
+          nullable: true
+        device_os:
+          type: string
+          readOnly: true
+          nullable: true
+      required:
+      - device_browser
+      - device_name
+      - device_os
+      - device_type
+      - id
+      - is_trusted
+      - trusted_at
+    DeviceTrustResponseData:
+      type: object
+      description: Response data for trust device endpoint.
+      properties:
+        device:
+          $ref: '#/components/schemas/DeviceTrustResponse'
+      required:
+      - device
+    DeviceTrustResponseWrapper:
+      type: object
+      description: Response for trust device endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DeviceTrustResponseData'
+      required:
+      - data
+      - message
+      - success
+    DeviceTypeEnum:
+      enum:
+      - mobile
+      - tablet
+      - desktop
+      - unknown
+      type: string
+      description: |-
+        * `mobile` - Mobile
+        * `tablet` - Tablet
+        * `desktop` - Desktop
+        * `unknown` - Unknown
+    DeviceUntrustRequest:
+      type: object
+      description: Serializer for untrusting a device with password verification.
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: User password for verification
+        logout_all_sessions:
+          type: boolean
+          default: false
+          description: If true, logout all sessions from this device
+      required:
+      - password
+    DeviceUntrustResponse:
+      type: object
+      description: Response for untrust device endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: {}
+      required:
+      - data
+      - message
+      - success
+    DeviceUpdateResponse:
+      type: object
+      description: Response for update device endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: {}
+      required:
+      - data
+      - message
+      - success
+    EmailVerificationCodeRequest:
+      type: object
+      description: |-
+        Serializer for verifying email via 6-digit code.
+        REQUIRES authentication (user must be logged in).
+      properties:
+        code:
+          type: string
+          minLength: 6
+          description: 6-digit verification code sent to email
+          maxLength: 6
+      required:
+      - code
+    EmailVerificationLinkRequest:
+      type: object
+      description: |-
+        Serializer for verifying email via link (token).
+        Does NOT require authentication (public endpoint).
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: 32-byte unique verification token from email link
+      required:
+      - token
+    FCMTokenRegisterRequest:
+      type: object
+      description: Input serializer for registering an FCM token from the frontend.
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: The FCM registration token from the browser
+          maxLength: 500
+        device_info:
+          type: string
+          minLength: 1
+          default: ''
+          description: Optional browser or device name string
+          maxLength: 255
+      required:
+      - token
+    FutsalCard:
+      type: object
+      description: Compact futsal card for homepage listing and search results.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name of the futsal venue
+        location:
+          type: string
+          readOnly: true
+          description: Full address/location
+        description:
+          type: string
+          readOnly: true
+          description: Description/bio of the futsal
+        main_image_url:
+          type: string
+          format: uri
+          readOnly: true
+          description: Full Appwrite view URL for the main image
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            WeeklySchedule.
+        avg_rating:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Cached average rating from reviews. Lazy-updated on review
+            create/update.
+        total_reviews:
+          type: integer
+          readOnly: true
+          description: Cached total review count. Lazy-updated on review create/update.
+      required:
+      - avg_rating
+      - description
+      - id
+      - location
+      - main_image_url
+      - name
+      - price_per_hour
+      - total_reviews
+    FutsalImage:
+      type: object
+      description: Read serializer for futsal gallery images. Includes computed image_url
+        from file_id.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        appwrite_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite storage file ID
+        image_url:
+          type: string
+          format: uri
+          description: Full Appwrite view URL (computed from file_id)
+          readOnly: true
+        display_order:
+          type: integer
+          readOnly: true
+          description: Order in gallery (lower = first)
+        uploaded_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - appwrite_file_id
+      - display_order
+      - id
+      - image_url
+      - uploaded_at
+    FutsalImageAddRequest:
+      type: object
+      description: |-
+        Input serializer for adding a gallery image.
+        Frontend uploads the image to Appwrite directly, then sends the file_id here.
+        No file upload on the backend — just metadata storage.
+      properties:
+        appwrite_file_id:
+          type: string
+          minLength: 1
+          description: Appwrite file ID (frontend uploads to Appwrite bucket directly,
+            then sends ID here)
+          maxLength: 100
+        display_order:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Display order in gallery (0 = first). Defaults to 0.
+      required:
+      - appwrite_file_id
+    FutsalImageAddResponse:
+      type: object
+      description: Standardized response for adding a gallery image.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FutsalImageAddResponseData'
+      required:
+      - data
+      - message
+      - success
+    FutsalImageAddResponseData:
+      type: object
+      description: Data field for image add response.
+      properties:
+        image:
+          $ref: '#/components/schemas/FutsalImage'
+      required:
+      - image
+    FutsalImageListResponse:
+      type: object
+      description: Standardized response for image list.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FutsalImageListResponseData'
+      required:
+      - data
+      - message
+      - success
+    FutsalImageListResponseData:
+      type: object
+      description: Data field for image list response.
+      properties:
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalImage'
+      required:
+      - images
+    FutsalOnboardingUpdateRequest:
+      type: object
+      description: Write serializer for updating futsal profile during onboarding.
+        All fields optional for partial updates.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Name of the futsal venue
+          maxLength: 100
+        description:
+          type: string
+          description: Description/bio of the futsal
+        location:
+          type: string
+          description: Full address/location
+          maxLength: 255
+        contact_phone:
+          type: string
+          description: Public contact phone
+          maxLength: 15
+        contact_email:
+          type: string
+          format: email
+          description: Public contact email
+          maxLength: 254
+        main_image_file_id:
+          type: string
+          description: Appwrite file ID for main/logo image (frontend uploads to Appwrite
+            directly)
+          maxLength: 100
+        qr_code_file_id:
+          type: string
+          description: Appwrite file ID for QR code image (frontend uploads to Appwrite
+            directly)
+          maxLength: 100
+        min_booking_payment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Minimum booking payment amount (0 = none). If > 0, qr_code_file_id
+            becomes required for onboarding.
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            weekly schedule.
+    FutsalProfile:
+      type: object
+      description: Full read serializer for the owner's futsal profile, including
+        nested images and schedule.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        owner_email:
+          type: string
+          format: email
+          readOnly: true
+        owner_full_name:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name of the futsal venue
+        description:
+          type: string
+          readOnly: true
+          description: Description/bio of the futsal
+        location:
+          type: string
+          readOnly: true
+          description: Full address/location
+        contact_phone:
+          type: string
+          readOnly: true
+          description: Public contact phone
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Public contact email
+        main_image_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite file ID of the main/logo image. URL built via build_appwrite_url().
+        main_image_url:
+          type: string
+          format: uri
+          description: Full Appwrite view URL for the main/logo image
+          readOnly: true
+        qr_code_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite file ID of QR code image for payments.
+        qr_code_url:
+          type: string
+          format: uri
+          description: Full Appwrite view URL for the QR code image
+          readOnly: true
+        min_booking_payment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Minimum payment amount required when booking (0 = no minimum)
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            WeeklySchedule.
+        publish_status:
+          allOf:
+          - $ref: '#/components/schemas/PublishStatusEnum'
+          readOnly: true
+          description: |-
+            draft = just created, active = publicly visible, inactive = owner deactivated
+
+            * `draft` - Draft
+            * `active` - Active
+            * `inactive` - Inactive
+        publish_status_display:
+          type: string
+          readOnly: true
+        is_onboarding_complete:
+          type: boolean
+          readOnly: true
+          description: True when owner has filled all required fields and completed
+            onboarding
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalImage'
+          readOnly: true
+        weekly_schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklySchedule'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - contact_email
+      - contact_phone
+      - created_at
+      - description
+      - id
+      - images
+      - is_onboarding_complete
+      - location
+      - main_image_file_id
+      - main_image_url
+      - min_booking_payment
+      - name
+      - owner_email
+      - owner_full_name
+      - price_per_hour
+      - publish_status
+      - publish_status_display
+      - qr_code_file_id
+      - qr_code_url
+      - updated_at
+      - weekly_schedules
+    FutsalProfileResponse:
+      type: object
+      description: Standardized response for futsal profile.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FutsalProfileResponseData'
+      required:
+      - data
+      - message
+      - success
+    FutsalProfileResponseData:
+      type: object
+      description: Data field in the profile response.
+      properties:
+        futsal:
+          $ref: '#/components/schemas/FutsalProfile'
+      required:
+      - futsal
+    GenericErrorResponse:
+      type: object
+      description: Generic error response with error_reason.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - message
+      - success
+    GenericSuccessResponse:
+      type: object
+      description: Generic success response.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+      - message
+      - success
+    HomepageResponse:
+      type: object
+      description: Response schema for the homepage endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/_Data'
+      required:
+      - data
+      - message
+      - success
+    LoginData:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+        tokens:
+          $ref: '#/components/schemas/Tokens'
+        session_id:
+          type: string
+      required:
+      - session_id
+      - tokens
+      - user
+    LoginRequest:
+      type: object
+      description: |-
+        Login serializer that handles:
+        - Email/username and password validation (accepts email OR username)
+        - Device info extraction from User-Agent
+        - IP address extraction
+        - Device fingerprinting
+        - Session creation with hashed refresh token
+        - JWT token generation
+
+        Response includes user data, access/refresh tokens, and session_id
+      properties:
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: User email address (either email or username required)
+        username:
+          type: string
+          nullable: true
+          description: User username (either email or username required)
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: User password
+        location:
+          nullable: true
+          description: 'Optional location: {city, country, country_code, latitude,
+            longitude}. If not provided, will be auto-fetched from IP.'
+      required:
+      - password
+    LoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LoginData'
+      required:
+      - data
+      - message
+      - success
+    LogoutAllData:
+      type: object
+      description: Response data for logout-all endpoint.
+      properties:
+        revoked_sessions:
+          type: array
+          items:
+            type: string
+        requires_login:
+          type: boolean
+      required:
+      - requires_login
+      - revoked_sessions
+    LogoutAllRequestRequest:
+      type: object
+      description: Request serializer for logout-all endpoint.
+      properties:
+        logout_current:
+          type: boolean
+          default: true
+          description: If true, revoke current session and require login. If false,
+            keep current session active.
+    LogoutAllResponse:
+      type: object
+      description: Success response for logout-all endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LogoutAllData'
+      required:
+      - data
+      - message
+      - success
+    LogoutData:
+      type: object
+      description: Response data for logout endpoint.
+      properties:
+        session_id:
+          type: string
+      required:
+      - session_id
+    LogoutResponse:
+      type: object
+      description: Success response for logout endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LogoutData'
+      required:
+      - data
+      - message
+      - success
+    ManualBookingCreateRequest:
+      type: object
+      description: Input serializer for owner creating a manual/walk-in booking.
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+          description: UUID of the slot to book
+      required:
+      - slot_id
+    Me:
+      type: object
+      description: Serializer for current user profile data.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          nullable: true
+        username:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Optional username for login. Can be set by user or auto-generated
+            from email (for local) or OAuth provider (for Google/Facebook)
+        full_name:
+          type: string
+          readOnly: true
+        phone_number:
+          type: string
+          readOnly: true
+          nullable: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        profile_photo_url:
+          type: string
+          format: uri
+          readOnly: true
+          nullable: true
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        auth_provider:
+          allOf:
+          - $ref: '#/components/schemas/AuthProviderEnum'
+          readOnly: true
+        is_onboarding_required:
+          type: boolean
+          readOnly: true
+          description: True if user needs to complete profile setup
+        requires_email_verification:
+          type: boolean
+          description: True if user is from local auth and email is not verified
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - auth_provider
+      - created_at
+      - email
+      - full_name
+      - id
+      - is_email_verified
+      - is_onboarding_required
+      - phone_number
+      - profile_photo_url
+      - requires_email_verification
+      - role
+      - username
+    MeResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Me'
+      required:
+      - data
+      - message
+      - success
+    Notification:
+      type: object
+      description: Serializer for returning notifications.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        notification_type:
+          allOf:
+          - $ref: '#/components/schemas/NotificationTypeEnum'
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+          description: |-
+            Visual category for frontend styling (color/icon). Independent of notification_type.
+
+            * `info` - Info
+            * `success` - Success
+            * `warning` - Warning
+            * `danger` - Danger
+        title:
+          type: string
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        related_booking:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: The booking this notification is about (if applicable)
+        is_read:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - created_at
+      - id
+      - is_read
+      - message
+      - notification_type
+      - related_booking
+      - title
+    NotificationListResponse:
+      type: object
+      description: Standardized response for notification list.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/NotificationListResponseData'
+      required:
+      - data
+      - message
+      - success
+    NotificationListResponseData:
+      type: object
+      description: Data field for notification list response.
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        total:
+          type: integer
+          description: Total number of notifications returned
+        unread_count:
+          type: integer
+          description: Total number of unread notifications for this user
+      required:
+      - notifications
+      - total
+      - unread_count
+    NotificationTypeEnum:
+      enum:
+      - booking_created
+      - booking_accepted
+      - payment_requested
+      - payment_submitted
+      - payment_verified
+      - booking_cancelled
+      - booking_completed
+      - booking_expired
+      - new_review
+      - application_submitted
+      - application_approved
+      - application_rejected
+      - application_locked
+      - application_note_added
+      - general
+      type: string
+      description: |-
+        * `booking_created` - New Booking
+        * `booking_accepted` - Booking Accepted
+        * `payment_requested` - Payment Requested
+        * `payment_submitted` - Payment Submitted
+        * `payment_verified` - Payment Verified
+        * `booking_cancelled` - Booking Cancelled
+        * `booking_completed` - Booking Completed
+        * `booking_expired` - Booking Expired
+        * `new_review` - New Review
+        * `application_submitted` - Application Submitted
+        * `application_approved` - Application Approved
+        * `application_rejected` - Application Rejected
+        * `application_locked` - Application Locked
+        * `application_note_added` - Application Note Added
+        * `general` - General
+    NullEnum:
+      enum:
+      - null
+    OAuthLoginData:
+      type: object
+      description: Response data for OAuth login endpoint.
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        session_id:
+          type: string
+        is_new_user:
+          type: boolean
+      required:
+      - access_token
+      - is_new_user
+      - refresh_token
+      - session_id
+      - user
+    OAuthLoginRequest:
+      type: object
+      description: |-
+        OAuth login/register serializer for Google and Facebook.
+
+        Handles:
+        1. Token validation with provider
+        2. User lookup by OAuthAccount
+        3. Email conflict detection and resolution
+        4. Auto user creation if needed
+        5. Session and token generation
+
+        Response: Same structure as LoginSerializer (user, tokens, session_id)
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: OAuth access token from provider
+        provider:
+          type: string
+          minLength: 1
+          description: '''google'' or ''facebook'''
+      required:
+      - provider
+      - token
+    OAuthLoginResponse:
+      type: object
+      description: Success response for OAuth login endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OAuthLoginData'
+      required:
+      - data
+      - message
+      - success
+    OnboardingCompleteResponse:
+      type: object
+      description: Standardized response for onboarding complete.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OnboardingCompleteResponseData'
+      required:
+      - message
+      - success
+    OnboardingCompleteResponseData:
+      type: object
+      description: Data field when onboarding is already complete or has missing fields.
+      properties:
+        missing_fields:
+          type: array
+          items:
+            type: string
+          description: List of fields that are still required to complete onboarding
+    OnboardingData:
+      type: object
+      description: Response data for onboarding endpoints.
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+        onboarding_complete:
+          type: boolean
+      required:
+      - onboarding_complete
+      - user
+    OnboardingResponse:
+      type: object
+      description: Success response for onboarding endpoints.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OnboardingData'
+      required:
+      - data
+      - message
+      - success
+    OwnerApplication:
+      type: object
+      description: Full application details serializer.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        user_email:
+          type: string
+          format: email
+          readOnly: true
+        user_full_name:
+          type: string
+          readOnly: true
+        futsal_name:
+          type: string
+          readOnly: true
+          description: Proposed name for the futsal venue
+        phone_number:
+          type: string
+          readOnly: true
+          description: Contact phone for the application
+        address:
+          type: string
+          readOnly: true
+          description: Address of the proposed futsal venue
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Contact email for the application. Used for approval notification
+            and as futsal contact email.
+        message:
+          type: string
+          readOnly: true
+          description: Optional message or additional info from applicant
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ApplicationStatusEnum'
+          readOnly: true
+        status_display:
+          type: string
+          readOnly: true
+        admin_notes:
+          type: string
+          readOnly: true
+          description: Internal notes from admin during review
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - address
+      - admin_notes
+      - contact_email
+      - created_at
+      - futsal_name
+      - id
+      - message
+      - phone_number
+      - reviewed_at
+      - status
+      - status_display
+      - updated_at
+      - user_email
+      - user_full_name
+    OwnerApplicationCreateRequest:
+      type: object
+      description: Input serializer for submitting an owner application.
+      properties:
+        futsal_name:
+          type: string
+          minLength: 1
+          description: Name of the futsal venue you want to register
+          maxLength: 100
+        phone_number:
+          type: string
+          minLength: 1
+          description: Contact phone number for verification
+          maxLength: 15
+        address:
+          type: string
+          minLength: 1
+          description: Full address of the futsal venue
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          minLength: 1
+          description: Contact email for your futsal. Used for notifications and as
+            public contact.
+        message:
+          type: string
+          default: ''
+          description: 'Optional: any additional information or message for the admin'
+      required:
+      - address
+      - contact_email
+      - futsal_name
+      - phone_number
+    OwnerApplicationCreateResponse:
+      type: object
+      description: Standardized response for creating an application.
+      properties:
+        success:
+          type: boolean
+          description: Whether the request was successful
+        message:
+          type: string
+          description: Human-readable response message
+        data:
+          $ref: '#/components/schemas/OwnerApplicationCreateResponseData'
+      required:
+      - data
+      - message
+      - success
+    OwnerApplicationCreateResponseData:
+      type: object
+      description: Data field in the create response.
+      properties:
+        application:
+          $ref: '#/components/schemas/OwnerApplication'
+      required:
+      - application
+    OwnerApplicationNotFoundResponse:
+      type: object
+      description: Response when no application exists for the user.
+      properties:
+        success:
+          type: boolean
+          description: Always false
+        message:
+          type: string
+          description: Error message
+        data:
+          type: object
+          additionalProperties:
+            type: string
+          description: Contains error_reason
+      required:
+      - data
+      - message
+      - success
+    OwnerApplicationStatus:
+      type: object
+      description: Lightweight status-only serializer for checking application status.
+      properties:
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ApplicationStatusEnum'
+          readOnly: true
+        status_display:
+          type: string
+          readOnly: true
+        admin_notes:
+          type: string
+          readOnly: true
+          description: Internal notes from admin during review
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        address:
+          type: string
+          readOnly: true
+          description: Address of the proposed futsal venue
+        futsal_name:
+          type: string
+          readOnly: true
+          description: Proposed name for the futsal venue
+        phone_number:
+          type: string
+          readOnly: true
+          description: Contact phone for the application
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+          description: Contact email for the application. Used for approval notification
+            and as futsal contact email.
+        message:
+          type: string
+          readOnly: true
+          description: Optional message or additional info from applicant
+      required:
+      - address
+      - admin_notes
+      - contact_email
+      - created_at
+      - futsal_name
+      - message
+      - phone_number
+      - reviewed_at
+      - status
+      - status_display
+    OwnerApplicationStatusResponse:
+      type: object
+      description: Standardized response for checking application status.
+      properties:
+        success:
+          type: boolean
+          description: Whether the request was successful
+        message:
+          type: string
+          description: Human-readable response message
+        data:
+          $ref: '#/components/schemas/OwnerApplicationStatusResponseData'
+      required:
+      - data
+      - message
+      - success
+    OwnerApplicationStatusResponseData:
+      type: object
+      description: Data field in the status response.
+      properties:
+        application:
+          $ref: '#/components/schemas/OwnerApplicationStatus'
+      required:
+      - application
+    OwnerSlotListResponse:
+      type: object
+      description: Standardized response for owner slot listing.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OwnerSlotListResponseData'
+      required:
+      - data
+      - message
+      - success
+    OwnerSlotListResponseData:
+      type: object
+      description: Data field for owner's slot list response.
+      properties:
+        date:
+          type: string
+          format: date
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotInstance'
+        total_slots:
+          type: integer
+      required:
+      - date
+      - slots
+      - total_slots
+    PatchedBookingRejectRequest:
+      type: object
+      description: Input serializer for owner rejecting a booking.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          default: ''
+          description: Optional rejection reason
+          maxLength: 255
+    PatchedClosureRequest:
+      type: object
+      description: |-
+        Read/write serializer for closures.
+        Handles both recurring and one-time, full-day and intra-day closures.
+      properties:
+        is_recurring:
+          type: boolean
+          description: True = repeats weekly on day_of_week. False = one-time on closure_date.
+        day_of_week:
+          nullable: true
+          description: |-
+            0=Sunday..6=Saturday. Required when is_recurring=True.
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+          minimum: -2147483648
+          maximum: 2147483647
+          oneOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        closure_date:
+          type: string
+          format: date
+          nullable: true
+          description: Specific date for one-time closure. Required when is_recurring=False.
+        start_time:
+          type: string
+          format: time
+          nullable: true
+          description: Start of blocked time range. Null = full day closure.
+        end_time:
+          type: string
+          format: time
+          nullable: true
+          description: End of blocked time range. Null = full day closure.
+        reason:
+          type: string
+          description: Why this closure exists
+          maxLength: 255
+        announcement_text:
+          type: string
+          description: Optional public announcement shown to customers
+        is_active:
+          type: boolean
+          description: Owner can deactivate without deleting
+    PatchedDeviceUpdateRequest:
+      type: object
+      description: Serializer for updating device (mainly name).
+      properties:
+        device_name:
+          type: string
+          nullable: true
+          description: Actual name of the device that user might want to put.. Not
+            related to the technical name of exact device
+          maxLength: 100
+    PatchedFutsalOnboardingUpdateRequest:
+      type: object
+      description: Write serializer for updating futsal profile during onboarding.
+        All fields optional for partial updates.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Name of the futsal venue
+          maxLength: 100
+        description:
+          type: string
+          description: Description/bio of the futsal
+        location:
+          type: string
+          description: Full address/location
+          maxLength: 255
+        contact_phone:
+          type: string
+          description: Public contact phone
+          maxLength: 15
+        contact_email:
+          type: string
+          format: email
+          description: Public contact email
+          maxLength: 254
+        main_image_file_id:
+          type: string
+          description: Appwrite file ID for main/logo image (frontend uploads to Appwrite
+            directly)
+          maxLength: 100
+        qr_code_file_id:
+          type: string
+          description: Appwrite file ID for QR code image (frontend uploads to Appwrite
+            directly)
+          maxLength: 100
+        min_booking_payment:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Minimum booking payment amount (0 = none). If > 0, qr_code_file_id
+            becomes required for onboarding.
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Default price per 1-hour slot. Can be overridden per day in
+            weekly schedule.
+    PatchedOnboardingUpdateRequest:
+      type: object
+      description: |-
+        Serializer for PATCH /accounts/auth/onboarding/ endpoint.
+        Accepts optional updates to onboarding fields.
+        All fields are optional - frontend sends only what changed.
+        Marks onboarding_complete=True on successful update.
+      properties:
+        full_name:
+          type: string
+          description: User full name
+          maxLength: 100
+        phone_number:
+          type: string
+          description: User phone number
+          maxLength: 15
+        address:
+          type: string
+          description: User address
+          maxLength: 255
+        avatar:
+          type: string
+          format: binary
+          description: Profile photo file (max 5MB)
+        password:
+          type: string
+          writeOnly: true
+          description: Password for local auth (only valid for OAuth users with email)
+    PatchedOwnerApplicationCreateRequest:
+      type: object
+      description: Input serializer for submitting an owner application.
+      properties:
+        futsal_name:
+          type: string
+          minLength: 1
+          description: Name of the futsal venue you want to register
+          maxLength: 100
+        phone_number:
+          type: string
+          minLength: 1
+          description: Contact phone number for verification
+          maxLength: 15
+        address:
+          type: string
+          minLength: 1
+          description: Full address of the futsal venue
+          maxLength: 255
+        contact_email:
+          type: string
+          format: email
+          minLength: 1
+          description: Contact email for your futsal. Used for notifications and as
+            public contact.
+        message:
+          type: string
+          default: ''
+          description: 'Optional: any additional information or message for the admin'
+    PatchedPaymentRequestRequest:
+      type: object
+      description: Input serializer for owner requesting payment.
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Minimum payment amount to request from customer
+    PatchedReviewPinRequest:
+      type: object
+      description: Input serializer for pinning/unpinning a review.
+      properties:
+        is_pinned:
+          type: boolean
+          description: True to pin, False to unpin
+    PaymentRecord:
+      type: object
+      description: Read serializer for payment record details.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        amount_paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: How much the customer paid
+        transaction_reference:
+          type: string
+          readOnly: true
+          description: eSewa/bank transaction reference or ID
+        billing_note:
+          type: string
+          readOnly: true
+          description: Optional note from the customer
+        screenshot_file_id:
+          type: string
+          readOnly: true
+          description: Appwrite file ID of payment screenshot
+        payment_requested_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: The amount the owner requested (snapshotted)
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        verified_by_name:
+          type: string
+          readOnly: true
+      required:
+      - amount_paid
+      - billing_note
+      - id
+      - payment_requested_amount
+      - screenshot_file_id
+      - submitted_at
+      - transaction_reference
+      - verified_at
+      - verified_by_name
+    PaymentSubmitRequest:
+      type: object
+      description: Input serializer for customer submitting payment proof.
+      properties:
+        amount_paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Amount the customer paid
+        transaction_reference:
+          type: string
+          default: ''
+          description: eSewa/bank transaction reference or ID
+          maxLength: 255
+        billing_note:
+          type: string
+          default: ''
+          description: Optional note from the customer
+        screenshot_file_id:
+          type: string
+          default: ''
+          description: Appwrite file ID of payment screenshot
+          maxLength: 100
+      required:
+      - amount_paid
+    PublishStatusEnum:
+      enum:
+      - draft
+      - active
+      - inactive
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `active` - Active
+        * `inactive` - Inactive
+    RecentBooking:
+      type: object
+      description: Compact booking for dashboard list.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+          default: Walk-in
+        booking_date:
+          type: string
+          format: date
+          readOnly: true
+          description: Denormalized from slot.date
+        slot_start_time:
+          type: string
+          format: time
+          readOnly: true
+        slot_end_time:
+          type: string
+          format: time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BookingStatusEnum'
+          readOnly: true
+          description: |-
+            Current booking status
+
+            * `pending` - Pending
+            * `payment_requested` - Payment Requested
+            * `booked` - Booked
+            * `cancelled` - Cancelled
+            * `completed` - Completed
+        status_display:
+          type: string
+          readOnly: true
+        final_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Snapshotted from slot.price at booking time
+        is_manual:
+          type: boolean
+          readOnly: true
+          description: True if owner created this booking for a walk-in customer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - booking_date
+      - created_at
+      - customer_name
+      - final_price
+      - id
+      - is_manual
+      - slot_end_time
+      - slot_start_time
+      - status
+      - status_display
+    RecentReview:
+      type: object
+      description: Compact review for dashboard list.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+          description: 1-5 star rating
+        review_text:
+          type: string
+          readOnly: true
+          description: Optional review text
+        is_pinned:
+          type: boolean
+          readOnly: true
+          description: Owner can pin helpful reviews
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - customer_name
+      - id
+      - is_pinned
+      - rating
+      - review_text
+    RefreshData:
+      type: object
+      description: Response data for refresh endpoint.
+      properties:
+        tokens:
+          $ref: '#/components/schemas/Tokens'
+        session_id:
+          type: string
+      required:
+      - session_id
+      - tokens
+    RefreshRequestRequest:
+      type: object
+      description: Request serializer for token refresh endpoint.
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: Plain refresh token issued during login. Used to validate session
+            and rotate tokens.
+      required:
+      - refresh
+    RefreshResponse:
+      type: object
+      description: Success response for refresh endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RefreshData'
+      required:
+      - data
+      - message
+      - success
+    RegisterRequest:
+      type: object
+      description: |-
+        User registration serializer for local authentication.
+
+        Handles:
+        - Email/username validation and uniqueness checks
+        - Password validation against Django's password validators
+        - User account creation with local auth provider
+        - Email verification code generation
+        - Async email sending (doesn't block response)
+
+        Response includes user data and indicates email verification is required.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          description: User email address (must be unique)
+        username:
+          type: string
+          minLength: 1
+          description: Username (must be unique)
+          maxLength: 100
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+          description: Password (minimum 8 characters)
+        password_confirm:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: Password confirmation (must match password)
+        full_name:
+          type: string
+          minLength: 1
+          description: Full name of the user
+          maxLength: 100
+        phone_number:
+          type: string
+          description: Phone number
+          maxLength: 15
+        address:
+          type: string
+          description: Full address of the user
+          maxLength: 100
+      required:
+      - email
+      - full_name
+      - password
+      - password_confirm
+      - username
+    RegisterResponse:
+      type: object
+      description: Success response for registration endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RegisterResponseData'
+      required:
+      - data
+      - message
+      - success
+    RegisterResponseData:
+      type: object
+      description: Response data serializer for registration endpoint.
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+        requires_email_verification:
+          type: boolean
+      required:
+      - requires_email_verification
+      - user
+    Review:
+      type: object
+      description: Read serializer for a review with its reply.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        futsal_id:
+          type: string
+          format: uuid
+          readOnly: true
+        customer_id:
+          type: string
+          readOnly: true
+        customer_name:
+          type: string
+          readOnly: true
+        customer_photo:
+          type: string
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+          description: 1-5 star rating
+        review_text:
+          type: string
+          readOnly: true
+          description: Optional review text
+        is_pinned:
+          type: boolean
+          readOnly: true
+          description: Owner can pin helpful reviews
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reply:
+          allOf:
+          - $ref: '#/components/schemas/ReviewReply'
+          readOnly: true
+      required:
+      - created_at
+      - customer_id
+      - customer_name
+      - customer_photo
+      - futsal_id
+      - id
+      - is_pinned
+      - rating
+      - reply
+      - review_text
+      - updated_at
+    ReviewCreateUpdateRequest:
+      type: object
+      description: |-
+        Input serializer for creating or updating a review.
+        One review per futsal per customer — creates if new, updates if exists.
+      properties:
+        futsal_id:
+          type: string
+          format: uuid
+          description: UUID of the futsal to review
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+          description: 1-5 star rating
+        review_text:
+          type: string
+          default: ''
+          description: Optional review text
+      required:
+      - futsal_id
+      - rating
+    ReviewDetailResponse:
+      type: object
+      description: Standardized response for single review.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Review'
+      required:
+      - data
+      - message
+      - success
+    ReviewListResponse:
+      type: object
+      description: Standardized response for review list.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewListResponseData'
+      required:
+      - data
+      - message
+      - success
+    ReviewListResponseData:
+      type: object
+      description: Data field for review list response.
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        total:
+          type: integer
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - average_rating
+      - reviews
+      - total
+    ReviewReply:
+      type: object
+      description: Read serializer for an owner's reply to a review.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        owner_name:
+          type: string
+          readOnly: true
+        reply_text:
+          type: string
+          readOnly: true
+          description: Owner's reply text
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - owner_name
+      - reply_text
+      - updated_at
+    ReviewReplyCreateRequest:
+      type: object
+      description: Input serializer for owner replying to a review.
+      properties:
+        reply_text:
+          type: string
+          minLength: 1
+          description: Owner's reply text
+      required:
+      - reply_text
+    RevokeReasonEnum:
+      enum:
+      - user_logout
+      - user_logout_all
+      - token_expired
+      - admin_revoke
+      - security_issue
+      type: string
+      description: |-
+        * `user_logout` - User Logout
+        * `user_logout_all` - User Logout All
+        * `token_expired` - Token Expired
+        * `admin_revoke` - Admin Revoke
+        * `security_issue` - Security Issue
+    RoleEnum:
+      enum:
+      - user
+      - owner
+      type: string
+      description: |-
+        * `user` - Customer (Player)
+        * `owner` - Futsal Owner
+    ScheduleCompact:
+      type: object
+      description: Compact weekly schedule for dashboard sidebar.
+      properties:
+        day_of_week:
+          allOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          readOnly: true
+          description: |-
+            0=Sunday, 1=Monday, ..., 6=Saturday
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+        day_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          description: Whether the futsal is open on this day
+        opening_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Opening time for this day
+        closing_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Closing time for this day
+        price_per_hour:
+          type: string
+          readOnly: true
+          description: Schedule override price, or futsal base price if no override
+      required:
+      - closing_time
+      - day_name
+      - day_of_week
+      - is_active
+      - opening_time
+      - price_per_hour
+    SearchResponse:
+      type: object
+      description: Response schema for the search endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/_Data'
+      required:
+      - data
+      - message
+      - success
+    SessionDetail:
+      type: object
+      description: Serializer for viewing a single session with full details.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        user_email:
+          type: string
+          readOnly: true
+        device:
+          allOf:
+          - $ref: '#/components/schemas/SessionDevice'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SessionStatusEnum'
+          readOnly: true
+        revoke_reason:
+          readOnly: true
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/RevokeReasonEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        location:
+          readOnly: true
+          nullable: true
+          description: 'Location data: city, country, latitude, longitude, etc.'
+        is_active:
+          type: boolean
+          description: Check if session is currently active.
+          readOnly: true
+        is_current:
+          type: boolean
+          description: Check if this is the current session making the request.
+          readOnly: true
+        last_activity:
+          type: string
+          format: date-time
+          readOnly: true
+        status_changed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device
+      - id
+      - is_active
+      - is_current
+      - last_activity
+      - location
+      - refresh_token_expires_at
+      - revoke_reason
+      - status
+      - status_changed_at
+      - user_email
+    SessionDetailResponse:
+      type: object
+      description: Response for get session detail endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SessionDetailResponseData'
+      required:
+      - data
+      - message
+      - success
+    SessionDetailResponseData:
+      type: object
+      description: Response data for get session detail endpoint.
+      properties:
+        session:
+          $ref: '#/components/schemas/SessionDetail'
+      required:
+      - session
+    SessionDevice:
+      type: object
+      description: Serializer for device info within a session.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        device_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Actual name of the device that user might want to put.. Not
+            related to the technical name of exact device
+        device_type:
+          allOf:
+          - $ref: '#/components/schemas/DeviceTypeEnum'
+          readOnly: true
+        device_browser:
+          type: string
+          readOnly: true
+          nullable: true
+        device_os:
+          type: string
+          readOnly: true
+          nullable: true
+        ip_address:
+          type: string
+          readOnly: true
+          nullable: true
+        is_trusted:
+          type: boolean
+          readOnly: true
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - device_browser
+      - device_name
+      - device_os
+      - device_type
+      - id
+      - ip_address
+      - is_trusted
+      - last_seen_at
+    SessionList:
+      type: object
+      description: Serializer for listing sessions with device and user info.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        user_email:
+          type: string
+          readOnly: true
+        device:
+          allOf:
+          - $ref: '#/components/schemas/SessionDevice'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SessionStatusEnum'
+          readOnly: true
+        location:
+          readOnly: true
+          nullable: true
+          description: 'Location data: city, country, latitude, longitude, etc.'
+        is_active:
+          type: boolean
+          description: Check if session is currently active.
+          readOnly: true
+        is_current:
+          type: boolean
+          description: Check if this is the current session making the request.
+          readOnly: true
+        last_activity:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device
+      - id
+      - is_active
+      - is_current
+      - last_activity
+      - location
+      - refresh_token_expires_at
+      - status
+      - user_email
+    SessionListResponse:
+      type: object
+      description: Response for list sessions endpoint.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SessionListResponseData'
+      required:
+      - data
+      - message
+      - success
+    SessionListResponseData:
+      type: object
+      description: Response data for list sessions endpoint.
+      properties:
+        count:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionList'
+      required:
+      - count
+      - sessions
+    SessionStatusEnum:
+      enum:
+      - active
+      - expired
+      - revoked
+      type: string
+      description: |-
+        * `active` - Active
+        * `expired` - Expired
+        * `revoked` - Revoked
+    SlotInstance:
+      type: object
+      description: Read serializer for a single slot instance.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        date:
+          type: string
+          format: date
+          readOnly: true
+          description: The specific date this slot is for
+        start_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot start time (always on the hour)
+        end_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot end time (start_time + 1 hour)
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Price for this slot. Snapshotted from schedule at generation
+            time.
+        state:
+          allOf:
+          - $ref: '#/components/schemas/SlotStateEnum'
+          readOnly: true
+          description: |-
+            open=bookable, pending=booking in progress, booked=confirmed, blocked=owner blocked, elapsed=time passed
+
+            * `open` - Open
+            * `pending` - Pending
+            * `booked` - Booked
+            * `completed` - Completed
+            * `blocked` - Blocked
+            * `elapsed` - Elapsed
+        state_display:
+          type: string
+          readOnly: true
+        blocked_reason:
+          type: string
+          readOnly: true
+          description: Reason this slot is blocked (from Closure.reason)
+        futsal_name:
+          type: string
+          readOnly: true
+      required:
+      - blocked_reason
+      - date
+      - end_time
+      - futsal_name
+      - id
+      - price
+      - start_time
+      - state
+      - state_display
+    SlotInstanceCompact:
+      type: object
+      description: |-
+        Compact slot serializer for public listing.
+        Only includes essential fields needed by customers browsing available slots.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        start_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot start time (always on the hour)
+        end_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot end time (start_time + 1 hour)
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Price for this slot. Snapshotted from schedule at generation
+            time.
+        state:
+          allOf:
+          - $ref: '#/components/schemas/SlotStateEnum'
+          readOnly: true
+          description: |-
+            open=bookable, pending=booking in progress, booked=confirmed, blocked=owner blocked, elapsed=time passed
+
+            * `open` - Open
+            * `pending` - Pending
+            * `booked` - Booked
+            * `completed` - Completed
+            * `blocked` - Blocked
+            * `elapsed` - Elapsed
+      required:
+      - end_time
+      - id
+      - price
+      - start_time
+      - state
+    SlotListResponse:
+      type: object
+      description: Standardized response for public slot listing.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SlotListResponseData'
+      required:
+      - data
+      - message
+      - success
+    SlotListResponseData:
+      type: object
+      description: Data field for slot list response.
+      properties:
+        date:
+          type: string
+          format: date
+          description: The queried date
+        futsal_id:
+          type: string
+          format: uuid
+          description: UUID of the futsal
+        futsal_name:
+          type: string
+          description: Name of the futsal venue
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlotInstanceCompact'
+          description: List of slots for the date
+        total_slots:
+          type: integer
+          description: Total number of slots
+        open_slots:
+          type: integer
+          description: Number of available (open) slots
+      required:
+      - date
+      - futsal_id
+      - futsal_name
+      - open_slots
+      - slots
+      - total_slots
+    SlotStateEnum:
+      enum:
+      - open
+      - pending
+      - booked
+      - completed
+      - blocked
+      - elapsed
+      type: string
+      description: |-
+        * `open` - Open
+        * `pending` - Pending
+        * `booked` - Booked
+        * `completed` - Completed
+        * `blocked` - Blocked
+        * `elapsed` - Elapsed
+    SlotWithBooking:
+      type: object
+      description: Slot with inline booking info for the timeline view.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        date:
+          type: string
+          format: date
+          readOnly: true
+          description: The specific date this slot is for
+        start_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot start time (always on the hour)
+        end_time:
+          type: string
+          format: time
+          readOnly: true
+          description: Slot end time (start_time + 1 hour)
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          description: Price for this slot. Snapshotted from schedule at generation
+            time.
+        state:
+          allOf:
+          - $ref: '#/components/schemas/SlotStateEnum'
+          readOnly: true
+          description: |-
+            open=bookable, pending=booking in progress, booked=confirmed, blocked=owner blocked, elapsed=time passed
+
+            * `open` - Open
+            * `pending` - Pending
+            * `booked` - Booked
+            * `completed` - Completed
+            * `blocked` - Blocked
+            * `elapsed` - Elapsed
+        blocked_reason:
+          type: string
+          readOnly: true
+          description: Reason this slot is blocked (from Closure.reason)
+        booking_customer:
+          type: string
+          description: Get customer name from the active booking on this slot, if
+            any.
+          readOnly: true
+        booking_status:
+          type: string
+          description: Get booking status from the active booking on this slot, if
+            any.
+          readOnly: true
+      required:
+      - blocked_reason
+      - booking_customer
+      - booking_status
+      - date
+      - end_time
+      - id
+      - price
+      - start_time
+      - state
+    TimeScopeEnum:
+      enum:
+      - full_day
+      - partial
+      type: string
+    Tokens:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        expires_in:
+          type: integer
+          description: Access token lifetime in seconds
+        refresh_expires_in:
+          type: integer
+          description: Refresh token lifetime in seconds
+        token_type:
+          type: string
+      required:
+      - access
+      - expires_in
+      - refresh
+      - refresh_expires_in
+      - token_type
+    ValidateEmail:
+      type: object
+      description: |-
+        Validate email availability during registration.
+
+        Reuses RegisterSerializer's email validation logic.
+        Returns availability status and message.
+      properties:
+        email:
+          type: string
+          format: email
+          description: Email address to validate
+      required:
+      - email
+    ValidateEmailRequest:
+      type: object
+      description: |-
+        Validate email availability during registration.
+
+        Reuses RegisterSerializer's email validation logic.
+        Returns availability status and message.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          description: Email address to validate
+      required:
+      - email
+    ValidateUsernameRequest:
+      type: object
+      description: |-
+        Validate username availability during registration.
+
+        Reuses RegisterSerializer's username validation logic.
+        Returns availability status and message.
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Username to validate
+          maxLength: 100
+      required:
+      - username
+    WeeklySchedule:
+      type: object
+      description: Read/write serializer for a single day's schedule with optional
+        day-specific pricing.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        day_of_week:
+          allOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          description: |-
+            0=Sunday, 1=Monday, ..., 6=Saturday
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+          minimum: -2147483648
+          maximum: 2147483647
+        day_name:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          description: Whether the futsal is open on this day
+        opening_time:
+          type: string
+          format: time
+          description: Opening time for this day
+        closing_time:
+          type: string
+          format: time
+          description: Closing time for this day
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Price override for this day. If null, uses Futsal's default
+            price_per_hour.
+        effective_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          readOnly: true
+          description: Actual price for this day. Uses day-specific override if set,
+            otherwise the futsal's default price_per_hour.
+      required:
+      - closing_time
+      - day_name
+      - day_of_week
+      - effective_price
+      - id
+      - opening_time
+    WeeklyScheduleBulkUpdateRequest:
+      type: object
+      description: Input serializer for bulk updating the weekly schedule (list of
+        7 days).
+      properties:
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklyScheduleRequest'
+          description: List of schedule entries (up to 7, one per day)
+      required:
+      - schedules
+    WeeklyScheduleRequest:
+      type: object
+      description: Read/write serializer for a single day's schedule with optional
+        day-specific pricing.
+      properties:
+        day_of_week:
+          allOf:
+          - $ref: '#/components/schemas/DayOfWeekEnum'
+          description: |-
+            0=Sunday, 1=Monday, ..., 6=Saturday
+
+            * `0` - Sunday
+            * `1` - Monday
+            * `2` - Tuesday
+            * `3` - Wednesday
+            * `4` - Thursday
+            * `5` - Friday
+            * `6` - Saturday
+          minimum: -2147483648
+          maximum: 2147483647
+        is_active:
+          type: boolean
+          description: Whether the futsal is open on this day
+        opening_time:
+          type: string
+          format: time
+          description: Opening time for this day
+        closing_time:
+          type: string
+          format: time
+          description: Closing time for this day
+        price_per_hour:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Price override for this day. If null, uses Futsal's default
+            price_per_hour.
+      required:
+      - closing_time
+      - day_of_week
+      - opening_time
+    WeeklyScheduleResponse:
+      type: object
+      description: Standardized response for weekly schedule.
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/WeeklyScheduleResponseData'
+      required:
+      - data
+      - message
+      - success
+    WeeklyScheduleResponseData:
+      type: object
+      description: Data field for schedule response.
+      properties:
+        schedules:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklySchedule'
+      required:
+      - schedules
+    _Data:
+      type: object
+      properties:
+        hottest:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalCard'
+        featured:
+          type: array
+          items:
+            $ref: '#/components/schemas/FutsalCard'
+      required:
+      - featured
+      - hottest
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT Bearer auth. Use Authorization: Bearer <access_token>'

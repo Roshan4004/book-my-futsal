@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:24px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+        <!-- Header -->
+        <tr>
+            <td style="background:linear-gradient(135deg,#1565C0,#0D47A1);padding:36px 32px;text-align:center;">
+                <div style="font-size:48px;margin-bottom:12px;">📅</div>
+                <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">New Slots Available</h1>
+                <p style="margin:8px 0 0;color:rgba(255,255,255,0.9);font-size:15px;">{{ target_date }}</p>
+            </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+            <td style="padding:32px;">
+                <p style="margin:0 0 16px;font-size:16px;color:#212121;line-height:1.5;">
+                    Hi <strong>{{ owner_name }}</strong>,
+                </p>
+
+                <p style="margin:0 0 24px;font-size:15px;color:#424242;line-height:1.6;">
+                    New booking slots for <strong>{{ futsal_name }}</strong> have been generated for
+                    <strong>{{ target_date }}</strong>.
+                </p>
+
+                <!-- Summary Stats -->
+                <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+                    <tr>
+                        <td width="33%" style="text-align:center;padding:16px 8px;background:#E3F2FD;border-radius:8px 0 0 8px;">
+                            <div style="font-size:24px;font-weight:700;color:#1565C0;">{{ total_slots }}</div>
+                            <div style="font-size:12px;color:#64B5F6;margin-top:4px;">Total Slots</div>
+                        </td>
+                        <td width="34%" style="text-align:center;padding:16px 8px;background:#E8F5E9;">
+                            <div style="font-size:24px;font-weight:700;color:#2E7D32;">{{ open_slots }}</div>
+                            <div style="font-size:12px;color:#81C784;margin-top:4px;">Open</div>
+                        </td>
+                        <td width="33%" style="text-align:center;padding:16px 8px;background:#FFF3E0;border-radius:0 8px 8px 0;">
+                            <div style="font-size:24px;font-weight:700;color:#E65100;">{{ blocked_slots }}</div>
+                            <div style="font-size:12px;color:#FFB74D;margin-top:4px;">Blocked</div>
+                        </td>
+                    </tr>
+                </table>
+
+                <!-- Slot Ranges -->
+                <div style="background:#F5F5F5;border-radius:10px;padding:20px 24px;margin-bottom:24px;">
+                    <h3 style="margin:0 0 12px;font-size:15px;color:#424242;">Schedule Breakdown</h3>
+                    <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#616161;">
+                        {% for entry in merged_ranges %}
+                        <tr>
+                            <td style="padding:6px 0;">
+                                {% if entry.state == 'open' %}
+                                    <span style="color:#2E7D32;">🟢</span>
+                                {% else %}
+                                    <span style="color:#E65100;">🔴</span>
+                                {% endif %}
+                                {{ entry.range }}
+                            </td>
+                            <td style="padding:6px 0;text-align:right;color:#9E9E9E;">
+                                {{ entry.state|title }} · {{ entry.slots }} slot{{ entry.slots|pluralize }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </div>
+
+                <p style="margin:0;font-size:13px;color:#9e9e9e;line-height:1.5;">
+                    Customers can now book these slots. You'll be notified when a booking is made.
+                </p>
+            </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+            <td style="background:#fafafa;padding:16px 32px;border-top:1px solid #f0f0f0;">
+                <p style="margin:0;font-size:12px;color:#9e9e9e;text-align:center;">
+                    BookMyFutsal · Need help? Contact us at info.bookmyfutsal@gmail.com
+                </p>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
