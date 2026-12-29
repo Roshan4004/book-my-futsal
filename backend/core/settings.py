@@ -104,9 +104,10 @@ DATABASES = {
     'HOST': getenv('PGHOST'),
     'PORT': getenv('PGPORT', 5432),
     'OPTIONS': {
-      'sslmode': 'require',
+      # Hosts whose database is on their own network may not offer SSL (Serv00: 'disable').
+      'sslmode': getenv('PGSSLMODE', 'require'),
     },
-    'CONN_MAX_AGE': 0,
+    'CONN_MAX_AGE': int(getenv('DB_CONN_MAX_AGE', '0')),
     'DISABLE_SERVER_SIDE_CURSORS': True,
   }
 }
