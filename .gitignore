@@ -7,6 +7,10 @@ __pycache__/
 *.py[cod]
 *.sqlite3
 venv/
+venv_linux/
+
+# Editor
+.vscode/
 
 # Node
 node_modules/
@@ -24,3 +28,8 @@ personal_doc/
 firebase_details.json
 staticfiles/
 *.log
+# Collected static files on Serv00
+backend/public/
+
+# Frontend builds
+*.zip

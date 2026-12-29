@@ -22,8 +22,13 @@ import json
 import logging
 from datetime import date
 
-from django.http import StreamingHttpResponse
+from django.conf import settings
+from django.http import JsonResponse, StreamingHttpResponse
 from django.db.models import Max, Count, Q
+from drf_spectacular.utils import extend_schema
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.exceptions import TokenError
 
@@ -141,6 +146,10 @@ def sse_stream(request):
     Generic SSE endpoint for all authenticated users.
     GET /accounts/sse/stream/?token=<access_token>
     """
+    # Each open stream holds a worker, so small hosts turn this off and poll instead.
+    if not settings.ENABLE_SSE:
+        return JsonResponse({'message': 'Live stream is disabled'}, status=404)
+
     token = request.GET.get('token', '')
     user = _auth(token)
 
@@ -197,3 +206,18 @@ def sse_stream(request):
     resp['Cache-Control'] = 'no-cache'
     resp['X-Accel-Buffering'] = 'no'
     return resp
+
+
+class LiveChangesView(APIView):
+    """
+    Polling alternative to the SSE stream.
+    GET /accounts/sse/changes/
+
+    Returns the same change hashes the stream compares. The client polls this and
+    refetches only the parts whose hash changed.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(exclude=True)
+    def get(self, request):
+        return Response({'success': True, 'data': _get_hashes(request.user)})
