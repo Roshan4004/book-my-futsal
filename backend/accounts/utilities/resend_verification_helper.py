@@ -21,7 +21,7 @@ def resend_verification_email_async(email, username, verification_code, user_id,
         """Background task: send email."""
         try:
             # Extract frontend URL from request
-            frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
+            frontend_url = get_frontend_url(request)
             
             # Build verification link
             verification_link = f"{frontend_url}/verify-email?token={verification_code.token}"

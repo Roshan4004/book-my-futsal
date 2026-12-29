@@ -1,4 +1,5 @@
 from django.conf import settings
 
 def get_frontend_url(request=None):
-    return settings.FRONTEND_URL
+    """Frontend address without a trailing slash, however it is set in the env."""
+    return settings.FRONTEND_URL.rstrip('/')
