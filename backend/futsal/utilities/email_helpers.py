@@ -132,10 +132,10 @@ def _build_context(application, action, futsal=None, request=None):
     
     elif action == 'approve':
         from accounts.utilities.context_data import get_frontend_url
-        frontend_url = get_frontend_url(request) if request else 'http://localhost:3000'
+        frontend_url = get_frontend_url(request)
         context['owner_name'] = user.full_name or user.email
         context['futsal_name'] = futsal.name if futsal else application.futsal_name
-        context['dashboard_url'] = f"{frontend_url}futsal/onboarding"
+        context['dashboard_url'] = f"{frontend_url}/futsal/onboarding"
     
     elif action == 'reject':
         context['owner_name'] = user.full_name or user.email
