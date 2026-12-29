@@ -13,6 +13,7 @@ On EC2 (crontab):
 
 from django.core.management.base import BaseCommand
 
+from slots_booking.utilities.background import wait_for_background_threads
 from slots_booking.utilities.slot_generator import daily_slot_cron
 
 
@@ -23,5 +24,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.NOTICE('Starting daily slot generation...'))
         
         total_created = daily_slot_cron()
+        if not wait_for_background_threads():
+            self.stderr.write('Some emails or notifications did not finish in time.')
         
         self.stdout.write(self.style.SUCCESS(f'Done — {total_created} slots generated.'))
