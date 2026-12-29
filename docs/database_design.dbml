@@ -384,7 +384,7 @@ Enum audit_action_enum {
 // Bookings & Payments
 Ref: BOOKINGS.customer_id > USERS.id
 Ref: BOOKINGS.futsal_id > FUTSALS.futsal_id
-Ref: BOOKINGS.slot_id > SLOT_INSTANCES.slot_id
+// Ref: BOOKINGS.slot_id > SLOT_INSTANCES.slot_id
 Ref: PAYMENTS.booking_id - BOOKINGS.booking_id
 Ref: PAYMENTS.verified_by > USERS.id
 
