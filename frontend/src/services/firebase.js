@@ -5,13 +5,13 @@
  * - requestNotificationPermission() — asks user for push permission, gets FCM token, registers with backend
  * - onMessageListener() — listener for foreground push messages
  *
- * Config loaded from firebase_web_config.json (gitignored).
+ * Config loaded from src/config/firebaseConfig.js.
  * VAPID key loaded from VITE_FCM_VAPID_KEY env var.
  */
 
 import { initializeApp } from 'firebase/app';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
-import firebaseConfig from '../../firebase_web_config.json';
+import { firebaseConfig } from '../config/firebaseConfig';
 import api from './api';
 
 // Initialize Firebase

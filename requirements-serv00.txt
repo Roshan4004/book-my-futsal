@@ -1,0 +1,30 @@
+# For Serv00 (FreeBSD). Packages build from source there, so this list avoids Rust
+# and gRPC. Install with deploy/serv00-install.sh, which also adds firebase-admin.
+appwrite==14.1.0
+asgiref==3.11.0
+attrs==25.4.0
+certifi==2026.1.4
+charset-normalizer==3.4.4
+Django==5.2.10
+django-cors-headers==4.9.0
+djangorestframework==3.16.1
+djangorestframework_simplejwt==5.5.1
+drf-spectacular==0.29.0
+idna==3.11
+inflection==0.5.1
+PyJWT==2.10.1
+python-dotenv==1.2.1
+PyYAML==6.0.3
+requests==2.32.5
+sqlparse==0.5.5
+typing_extensions==4.15.0
+tzdata==2025.3
+uritemplate==4.2.0
+urllib3==2.6.3
+Pillow==12.2.0
+psycopg2==2.9.11
+jsonschema==4.17.3
+google-auth==2.35.0
+google-api-core==2.21.0
+google-api-python-client==2.149.0
+cachecontrol==0.14.0

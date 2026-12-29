@@ -13,6 +13,8 @@
  *
  * Auto-reconnects with exponential backoff (2s → 30s).
  *
+ * With VITE_LIVE_UPDATES=poll it polls instead of streaming (see livePoller.js).
+ *
  * Usage:
  *   useSSE({
  *     enabled: true,
@@ -24,8 +26,10 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { API_BASE_URL } from '../config/api';
 import { getAccessToken } from '../store/authStore';
+import { subscribeToChanges } from './livePoller';
 
 const SSE_PATH = '/accounts/sse/stream/';
+const USE_POLLING = import.meta.env.VITE_LIVE_UPDATES === 'poll';
 const RECONNECT_BASE = 2000;
 const RECONNECT_MAX = 30000;
 
@@ -101,6 +105,15 @@ export function useSSE({
   }, [connect]);
 
   useEffect(() => {
+    if (USE_POLLING) {
+      if (!enabled) return undefined;
+      return subscribeToChanges((key) => {
+        if (key === 'slots') cbRef.current.onSlotsChange?.();
+        if (key === 'bookings') cbRef.current.onBookingsChange?.();
+        if (key === 'notifications') cbRef.current.onNotificationsChange?.();
+      });
+    }
+
     mountedRef.current = true;
     if (enabled) connect();
     return () => {

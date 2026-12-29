@@ -12,8 +12,8 @@
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
-// This config must match firebase_web_config.json
-// Service workers can't read JSON files, so we duplicate it here.
+// This config must match src/config/firebaseConfig.js
+// Service workers can't import app modules, so we duplicate it here.
 firebase.initializeApp({
   apiKey: "AIzaSyDYGb7FoXMZWYr6_mDScPgrV1BfvSH1Kyw",
   authDomain: "bookmyfutsal-98c38.firebaseapp.com",

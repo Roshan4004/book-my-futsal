@@ -28,3 +28,8 @@ personal_doc/
 firebase_details.json
 staticfiles/
 *.log
+# Collected static files on Serv00
+backend/public/
+
+# Frontend builds
+*.zip
